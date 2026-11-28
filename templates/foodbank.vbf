@@ -1,0 +1,15 @@
+' Food bank sign-up
+
+Private Sub cmdSubmit_Click()
+    If Len(Trim(txtName.Text)) = 0 Then
+        MsgBox "Please enter your name."
+        Exit Sub
+    End If
+
+    If Not IsNumeric(txtHouseholdSize.Text) Then
+        MsgBox "Household size must be a number."
+        Exit Sub
+    End If
+
+    Submit
+End Sub

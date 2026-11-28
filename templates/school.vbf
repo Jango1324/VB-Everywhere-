@@ -1,0 +1,65 @@
+' School field-trip permission
+'
+' [
+'   {
+'     "id": "txtStudentName",
+'     "type": "TextBox",
+'     "label": "Student name",
+'     "tabIndex": 1,
+'     "input": "text",
+'     "required": false,
+'     "pii": true
+'   },
+'   {
+'     "id": "txtParentName",
+'     "type": "TextBox",
+'     "label": "Parent name",
+'     "tabIndex": 2,
+'     "input": "text",
+'     "required": false,
+'     "pii": true
+'   },
+'   {
+'     "id": "txtPhone",
+'     "type": "TextBox",
+'     "label": "Parent phone number",
+'     "tabIndex": 3,
+'     "input": "phone",
+'     "required": false,
+'     "pii": true
+'   },
+'   {
+'     "id": "txtAllergies",
+'     "type": "TextBox",
+'     "label": "Allergies",
+'     "tabIndex": 4,
+'     "input": "text",
+'     "required": false,
+'     "pii": true
+'   },
+'   {
+'     "id": "chkPermission",
+'     "type": "CheckBox",
+'     "label": "I give permission",
+'     "tabIndex": 5,
+'     "required": true,
+'     "pii": true
+'   },
+'   {
+'     "id": "cmdSubmit",
+'     "type": "CommandButton",
+'     "label": "Submit",
+'     "tabIndex": 6,
+'     "required": false,
+'     "pii": false
+'   }
+' ]
+
+Private Sub cmdSubmit_Click()
+    If Not chkPermission.Value Then
+        MsgBox "You must give permission before submitting."
+        Exit Sub
+    End If
+
+    Submit
+End Sub

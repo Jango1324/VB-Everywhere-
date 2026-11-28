@@ -1,0 +1,62 @@
+' Clinic check-in
+'
+' [
+'   {
+'     "id": "txtName",
+'     "type": "TextBox",
+'     "label": "Your name",
+'     "tabIndex": 1,
+'     "input": "text",
+'     "required": true,
+'     "pii": true
+'   },
+'   {
+'     "id": "txtDOB",
+'     "type": "TextBox",
+'     "label": "Date of birth (YYYY-MM-DD)",
+'     "tabIndex": 2,
+'     "input": "text",
+'     "required": true,
+'     "pii": true
+'   },
+'   {
+'     "id": "lstReason",
+'     "type": "ListBox",
+'     "label": "Reason for visit",
+'     "tabIndex": 3,
+'     "items": ["Checkup", "Sick visit", "Prescription", "Other"],
+'     "required": false,
+'     "pii": true
+'   },
+'   {
+'     "id": "chkFirstVisit",
+'     "type": "CheckBox",
+'     "label": "First visit?",
+'     "tabIndex": 4,
+'     "required": false,
+'     "pii": true
+'   },
+'   {
+'     "id": "cmdSubmit",
+'     "type": "CommandButton",
+'     "label": "Submit",
+'     "tabIndex": 5,
+'     "required": false,
+'     "pii": false
+'   }
+' ]
+
+Private Sub cmdSubmit_Click()
+    If Len(Trim(txtName.Text)) = 0 Then
+        MsgBox "Please enter your name."
+        Exit Sub
+    End If
+
+    If Len(Trim(txtDOB.Text)) = 0 Then
+        MsgBox "Please enter your date of birth."
+        Exit Sub
+    End If
+
+    ' ponytail: Validate DOB presence only, not date format.
+    Submit
+End Sub

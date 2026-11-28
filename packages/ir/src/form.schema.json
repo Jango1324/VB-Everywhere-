@@ -1,0 +1,283 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://vb-everywhere.dev/schemas/form-ir.json",
+  "title": "FormIR",
+  "description": "CLAUDE.md section 6.1 / 6.2 — frozen. Change only with the lead's sign-off.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "form", "controls", "layout", "code"],
+  "properties": {
+    "version": { "const": 1 },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "caption"],
+      "properties": {
+        "name": { "type": "string" },
+        "caption": { "type": "string" }
+      }
+    },
+    "controls": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Control" }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/Rect" }
+    },
+    "code": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "ast"],
+      "properties": {
+        "source": { "type": "string" },
+        "ast": { "$ref": "#/$defs/Program" }
+      }
+    }
+  },
+  "$defs": {
+    "Rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number" },
+        "h": { "type": "number" }
+      }
+    },
+    "Control": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "label", "tabIndex"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "enum": ["Label", "TextBox", "ListBox", "CheckBox", "CommandButton"] },
+        "label": { "type": "string" },
+        "tabIndex": { "type": "integer" },
+        "input": { "enum": ["text", "number", "phone"] },
+        "required": { "type": "boolean" },
+        "items": { "type": "array", "items": { "type": "string" } },
+        "pii": { "type": "boolean" }
+      }
+    },
+    "Loc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "col"],
+      "properties": {
+        "line": { "type": "integer" },
+        "col": { "type": "integer" }
+      }
+    },
+    "Program": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["globals", "handlers"],
+      "properties": {
+        "globals": { "type": "array", "items": { "$ref": "#/$defs/Dim" } },
+        "handlers": { "type": "array", "items": { "$ref": "#/$defs/Handler" } }
+      }
+    },
+    "Handler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control", "event", "body", "loc"],
+      "properties": {
+        "control": { "type": "string" },
+        "event": { "enum": ["Click", "Change", "Load"] },
+        "body": { "type": "array", "items": { "$ref": "#/$defs/Stmt" } },
+        "loc": { "$ref": "#/$defs/Loc" }
+      }
+    },
+    "Dim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "varType", "loc"],
+      "properties": {
+        "kind": { "const": "Dim" },
+        "name": { "type": "string" },
+        "varType": { "enum": ["String", "Integer", "Double", "Boolean", "Variant"] },
+        "loc": { "$ref": "#/$defs/Loc" }
+      }
+    },
+    "Stmt": {
+      "oneOf": [
+        { "$ref": "#/$defs/Dim" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "target", "value", "loc"],
+          "properties": {
+            "kind": { "const": "Assign" },
+            "target": { "$ref": "#/$defs/Ref" },
+            "value": { "$ref": "#/$defs/Expr" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "branches", "loc"],
+          "properties": {
+            "kind": { "const": "If" },
+            "branches": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["cond", "body"],
+                "properties": {
+                  "cond": { "$ref": "#/$defs/Expr" },
+                  "body": { "type": "array", "items": { "$ref": "#/$defs/Stmt" } }
+                }
+              }
+            },
+            "else": { "type": "array", "items": { "$ref": "#/$defs/Stmt" } },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "var", "from", "to", "body", "loc"],
+          "properties": {
+            "kind": { "const": "For" },
+            "var": { "type": "string" },
+            "from": { "$ref": "#/$defs/Expr" },
+            "to": { "$ref": "#/$defs/Expr" },
+            "step": { "$ref": "#/$defs/Expr" },
+            "body": { "type": "array", "items": { "$ref": "#/$defs/Stmt" } },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "cond", "body", "loc"],
+          "properties": {
+            "kind": { "const": "DoWhile" },
+            "cond": { "$ref": "#/$defs/Expr" },
+            "body": { "type": "array", "items": { "$ref": "#/$defs/Stmt" } },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "args", "loc"],
+          "properties": {
+            "kind": { "const": "Call" },
+            "name": { "enum": ["MsgBox", "Submit"] },
+            "args": { "type": "array", "items": { "$ref": "#/$defs/Expr" } },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "loc"],
+          "properties": {
+            "kind": { "const": "ExitSub" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        }
+      ]
+    },
+    "Ref": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "loc"],
+          "properties": {
+            "kind": { "const": "Var" },
+            "name": { "type": "string" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "control", "prop", "loc"],
+          "properties": {
+            "kind": { "const": "Prop" },
+            "control": { "type": "string" },
+            "prop": { "type": "string" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        }
+      ]
+    },
+    "Expr": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "loc"],
+          "properties": {
+            "kind": { "const": "Num" },
+            "value": { "type": "number" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "loc"],
+          "properties": {
+            "kind": { "const": "Str" },
+            "value": { "type": "string" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value", "loc"],
+          "properties": {
+            "kind": { "const": "Bool" },
+            "value": { "type": "boolean" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        { "$ref": "#/$defs/Ref" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "op", "left", "right", "loc"],
+          "properties": {
+            "kind": { "const": "Binary" },
+            "op": { "enum": ["+", "-", "*", "/", "&", "=", "<>", "<", ">", "<=", ">=", "And", "Or"] },
+            "left": { "$ref": "#/$defs/Expr" },
+            "right": { "$ref": "#/$defs/Expr" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "op", "operand", "loc"],
+          "properties": {
+            "kind": { "const": "Unary" },
+            "op": { "enum": ["-", "Not"] },
+            "operand": { "$ref": "#/$defs/Expr" },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name", "args", "loc"],
+          "properties": {
+            "kind": { "const": "Fn" },
+            "name": { "enum": ["Len", "Val", "Trim", "UCase", "IsNumeric"] },
+            "args": { "type": "array", "items": { "$ref": "#/$defs/Expr" } },
+            "loc": { "$ref": "#/$defs/Loc" }
+          }
+        }
+      ]
+    }
+  }
+}

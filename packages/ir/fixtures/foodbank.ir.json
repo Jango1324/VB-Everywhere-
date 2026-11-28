@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "form": { "name": "FoodBankSignup", "caption": "Food Bank Sign-Up" },
+  "controls": [
+    {
+      "id": "txtName",
+      "type": "TextBox",
+      "label": "Your name",
+      "tabIndex": 1,
+      "input": "text",
+      "required": true,
+      "pii": true
+    },
+    {
+      "id": "txtHouseholdSize",
+      "type": "TextBox",
+      "label": "Household size",
+      "tabIndex": 2,
+      "input": "number",
+      "required": true
+    },
+    {
+      "id": "lstPickupDay",
+      "type": "ListBox",
+      "label": "Preferred pickup day",
+      "tabIndex": 3,
+      "items": ["Mon", "Wed", "Fri"]
+    },
+    {
+      "id": "chkDelivery",
+      "type": "CheckBox",
+      "label": "Need home delivery?",
+      "tabIndex": 4
+    },
+    {
+      "id": "cmdSubmit",
+      "type": "CommandButton",
+      "label": "Submit",
+      "tabIndex": 5
+    }
+  ],
+  "layout": {
+    "txtName": { "x": 20, "y": 20, "w": 240, "h": 24 },
+    "txtHouseholdSize": { "x": 20, "y": 76, "w": 240, "h": 24 },
+    "lstPickupDay": { "x": 20, "y": 132, "w": 240, "h": 60 },
+    "chkDelivery": { "x": 20, "y": 204, "w": 240, "h": 24 },
+    "cmdSubmit": { "x": 20, "y": 244, "w": 100, "h": 28 }
+  },
+  "code": {
+    "source": "' Food bank sign-up\n\nPrivate Sub cmdSubmit_Click()\n    If Len(Trim(txtName.Text)) = 0 Then\n        MsgBox \"Please enter your name.\"\n        Exit Sub\n    End If\n\n    If Not IsNumeric(txtHouseholdSize.Text) Then\n        MsgBox \"Household size must be a number.\"\n        Exit Sub\n    End If\n\n    Submit\nEnd Sub\n",
+    "ast": {
+      "globals": [],
+      "handlers": [
+        {
+          "control": "cmdSubmit",
+          "event": "Click",
+          "loc": { "line": 3, "col": 1 },
+          "body": [
+            {
+              "kind": "If",
+              "loc": { "line": 4, "col": 5 },
+              "branches": [
+                {
+                  "cond": {
+                    "kind": "Binary",
+                    "op": "=",
+                    "loc": { "line": 4, "col": 8 },
+                    "left": {
+                      "kind": "Fn",
+                      "name": "Len",
+                      "loc": { "line": 4, "col": 8 },
+                      "args": [
+                        {
+                          "kind": "Fn",
+                          "name": "Trim",
+                          "loc": { "line": 4, "col": 12 },
+                          "args": [
+                            { "kind": "Prop", "control": "txtName", "prop": "Text", "loc": { "line": 4, "col": 17 } }
+                          ]
+                        }
+                      ]
+                    },
+                    "right": { "kind": "Num", "value": 0, "loc": { "line": 4, "col": 34 } }
+                  },
+                  "body": [
+                    {
+                      "kind": "Call",
+                      "name": "MsgBox",
+                      "loc": { "line": 5, "col": 9 },
+                      "args": [
+                        { "kind": "Str", "value": "Please enter your name.", "loc": { "line": 5, "col": 16 } }
+                      ]
+                    },
+                    { "kind": "ExitSub", "loc": { "line": 6, "col": 9 } }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "If",
+              "loc": { "line": 9, "col": 5 },
+              "branches": [
+                {
+                  "cond": {
+                    "kind": "Unary",
+                    "op": "Not",
+                    "loc": { "line": 9, "col": 8 },
+                    "operand": {
+                      "kind": "Fn",
+                      "name": "IsNumeric",
+                      "loc": { "line": 9, "col": 12 },
+                      "args": [
+                        {
+                          "kind": "Prop",
+                          "control": "txtHouseholdSize",
+                          "prop": "Text",
+                          "loc": { "line": 9, "col": 22 }
+                        }
+                      ]
+                    }
+                  },
+                  "body": [
+                    {
+                      "kind": "Call",
+                      "name": "MsgBox",
+                      "loc": { "line": 10, "col": 9 },
+                      "args": [
+                        {
+                          "kind": "Str",
+                          "value": "Household size must be a number.",
+                          "loc": { "line": 10, "col": 16 }
+                        }
+                      ]
+                    },
+                    { "kind": "ExitSub", "loc": { "line": 11, "col": 9 } }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "Call",
+              "name": "Submit",
+              "loc": { "line": 14, "col": 5 },
+              "args": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

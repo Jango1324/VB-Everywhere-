@@ -1,0 +1,55 @@
+text:
+{
+  "text":string,
+  "font":string,
+  "color":string,
+  "formatting":string <b | i | u>,
+  "size":int
+}
+element:
+{
+  "type":string <textinput, numberinput, text, pagebreak, button, list, image, submit>
+  "label":[text],
+  "subtype":string <textinput: short, long; numberinput: field, slider, date; text: title, subtitle, paragraph; list: dropdown, single, multi>
+  textinput:
+  "size":[int,int],
+  "max":int,
+  numberinput:
+  "range":[int,int],
+  "step":int,
+  text:
+  "content":[text],
+  list:
+  "items":[[text]],
+  image:
+  "src":string,
+  submit:
+  "next":string
+}
+
+site:
+{
+  "version":string,
+  "start":string,
+  "css":file,
+  "header":{
+    "title":[text],        // h1
+    "subtitle":[text],     // h2 
+    "description":[text],  // p
+    "background-color":string,
+    "background-color-1":string,
+    "background-color-2":string
+  },
+  "pages":{
+    "pagename":{
+      "meta":{
+        "title":[text]
+        "subtitle":[text]
+        "description":[text]
+      },
+      "elements":[
+        element
+      ]
+    }
+  }
+}

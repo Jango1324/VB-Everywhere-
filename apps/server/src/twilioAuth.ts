@@ -19,8 +19,15 @@ export function verifyTwilioSignature(req: SignedRequest): boolean {
 
   const authToken = process.env.PHONE_AUTH_TOKEN;
   const signature = req.headers['x-twilio-signature'];
-  if (!authToken || typeof signature !== 'string') return false;
-
   const base = process.env.PUBLIC_BASE_URL ?? 'http://localhost:8787';
-  return validateRequest(authToken, signature, `${base}${req.originalUrl}`, req.body);
+  const url = `${base}${req.originalUrl}`;
+
+  if (!authToken || typeof signature !== 'string') {
+    console.error(`Twilio signature check failed: missing token or signature header (url=${url}, tokenLength=${authToken?.length ?? 0})`);
+    return false;
+  }
+
+  const ok = validateRequest(authToken, signature, url, req.body);
+  if (!ok) console.error(`Twilio signature check failed: url=${url}, tokenLength=${authToken.length}`);
+  return ok;
 }

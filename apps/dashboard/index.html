@@ -11,6 +11,18 @@
 
     <title>VB Everywhere - Dashboard</title>
 
+    <script>
+      // ponytail: normalize nested URLs for relative Vite assets.
+      // upgrade: have the hosting server redirect to the canonical URL.
+      if (/^\/d\/[a-zA-Z0-9-]+$/.test(location.pathname)) {
+        location.replace(
+          location.pathname + '/' +
+          location.search +
+          location.hash
+        );
+      }
+    </script>
+
     <link rel="stylesheet" href="/src/style.css" />
   </head>
 

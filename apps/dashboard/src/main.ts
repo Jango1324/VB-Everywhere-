@@ -1,8 +1,10 @@
 import {
   channels,
   countSubmissions,
+  getAppId,
   parseSubmission,
   parseSubmissionList,
+  resolveApiBase,
 } from './submissions';
 
 import type {
@@ -262,28 +264,35 @@ const params = new URLSearchParams(
   window.location.search,
 );
 
-const appId = params.get('appId');
+const demo = params.get('demo') === '1';
 
-const apiUrl = import.meta.env.VITE_API_URL as
-  | string
-  | undefined;
+const appId = getAppId(
+  window.location.pathname,
+  window.location.search,
+);
+
+const apiUrl = resolveApiBase(
+  import.meta.env.VITE_API_URL as string | undefined,
+  import.meta.env.DEV,
+  window.location.origin,
+);
 
 render();
 
-if (appId && apiUrl) {
-  connect(apiUrl, appId);
-} else if (appId) {
-  simulateButton.hidden = true;
-
-  setStatus(
-    'Missing VITE_API_URL configuration',
-    'disconnected',
-  );
-} else {
-  setStatus('Demo mode - Server not connected');
+if (demo) {
+  setStatus('Demo mode (?demo=1) - showing sample data');
 
   simulateButton.addEventListener(
     'click',
     simulateSubmission,
+  );
+} else if (appId) {
+  connect(apiUrl, appId);
+} else {
+  simulateButton.hidden = true;
+
+  setStatus(
+    'No app id in URL - add ?demo=1 to see sample data',
+    'disconnected',
   );
 }

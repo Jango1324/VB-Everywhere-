@@ -22,7 +22,7 @@ Teammate 1	Codex	apps/server (API, phone webhooks, SQLite, signing, AI draft end
 Teammate 3	ChatGPT (browser)	apps/kiosk, apps/dashboard, templates/
 Teammate 4	Pitch, no code	pitch/
 3. Hard rules (never break these)
-Never create, edit, or delete anything in packages/runtime/. It is hand-written by a teammate who does not use AI. You may read it. If it has a bug, write a failing test case in the chat for the lead to put in a GitHub Issue.
+Never create, edit, or delete anything in packages/runtime/. It is hand-written plain JavaScript (with a hand-maintained index.d.ts for types) by a teammate who does not use AI — AI never edits packages/runtime. You may read it. If it has a bug, write a failing test case in the chat for the lead to put in a GitHub Issue.
 Contracts are frozen (packages/ir, docs/CONTRACTS.md). Change them only when the lead explicitly asks in this session. Any change must be backward-compatible or announced, because it breaks four people.
 Only edit folders the lead owns (see table) unless the lead explicitly says otherwise for this task.
 Never use eval, new Function, or innerHTML with user or AI content. VB code runs only through the runtime.
@@ -38,7 +38,7 @@ vb-everywhere/
 ├─ packages/
 │  ├─ ir/         @vbe/ir: types, AST types, JSON schema, fixtures, mock runtime   (lead)
 │  ├─ compiler/   @vbe/compiler: VB source → FormIR with checked AST                (lead)
-│  └─ runtime/    @vbe/runtime: interpreter, HAND-WRITTEN, DO NOT TOUCH           (Teammate 5)
+│  └─ runtime/    @vbe/runtime: interpreter, HAND-WRITTEN JS + index.d.ts, DO NOT TOUCH (Teammate 5)
 ├─ apps/
 │  ├─ ide/        React + Vite + TS, the VB6 designer                             (lead)
 │  ├─ server/     Node + Express + SQLite                                          (Teammate 1)
@@ -59,28 +59,43 @@ npm run build                    # all workspaces
 
 (Keep this section in sync with the real package.json scripts.)
 
-6. Contracts
+6. Contracts (v1.1 — v1.1 additions agreed with Nathaniel/Teammate 5; all optional, backward compatible with every v1 fixture and test)
 6.1 Form IR (packages/ir/src/form.ts)
 ts
-export type ControlType = 'Label' | 'TextBox' | 'ListBox' | 'CheckBox' | 'CommandButton';
+export type ControlType =
+  | 'Label' | 'TextBox' | 'ListBox' | 'CheckBox' | 'CommandButton'
+  | 'Image' | 'Slider';   // v2, accepted by the schema but ignored by everything in v1
+
+export const THEMES = ['classic', 'high-contrast'] as const;
+export type ThemeName = (typeof THEMES)[number];
 
 export interface Control {
-  id: string;                 // VB name, e.g. "txtName"; unique, case-insensitive
+  id: string;                 // VB name, e.g. "txtName"; unique, case-insensitive. Never the display text.
   type: ControlType;
-  label: string;              // Caption / prompt; spoken on the phone line
+  label: string;              // Caption / prompt; spoken on the phone line. Plain display text, distinct from id.
   tabIndex: number;           // order on phone + kiosk
-  input?: 'text' | 'number' | 'phone';   // TextBox only
+  input?: 'text' | 'long' | 'number' | 'phone';   // TextBox only. "date" reserved for v2, not valid yet.
   required?: boolean;
+  min?: number;                // input:'number' only
+  max?: number;                // input:'number' only
+  maxLength?: number;          // TextBox only (text/long)
   items?: string[];           // ListBox only
-  pii?: boolean;              // personal data: encrypted at rest, never logged, never sent to AI
+  pii?: boolean;               // personal data: encrypted at rest, never logged, never sent to AI
+  style?: unknown;             // v2, accepted by the schema but ignored by everything in v1
 }
 
 export interface FormIR {
   version: 1;
-  form: { name: string; caption: string };
+  form: {
+    name: string;
+    caption: string;
+    description?: string;
+    theme?: ThemeName;        // CSS template the apps ship; forms never carry CSS
+    pages?: unknown;          // v2, accepted by the schema but ignored by everything in v1
+  };
   controls: Control[];
   layout: Record<string, { x: number; y: number; w: number; h: number }>;  // IDE/web only
-  code: { source: string; ast: Program };
+  code?: { source: string; ast: Program };   // optional: a form with no VB code is valid
 }
 
 Control properties readable/writable from VB: Text (TextBox), Caption (Label, CommandButton), Value (CheckBox, Boolean), ListIndex and Text (ListBox), Visible, Enabled (all).
@@ -145,6 +160,9 @@ type Effect =
   | { type: 'error'; message: string };     // includes "step budget exceeded"
 
 UI code must treat effects as the only output of the runtime. Never reach into runtime internals.
+
+6.4.1 Built-in submit validation (v1.1, implemented by Teammate 5, not mocked by @vbe/ir)
+On a click of a CommandButton with no handler, or when VB code calls Submit: first check required, input number, min, max and maxLength on every input control, in that order, stopping at the first failure. Failure returns a msgbox effect ("<label> is required" / "<label> must be a number" / "<label> must be between <min> and <max>") and does not submit. Otherwise returns the submit effect. This runs even when the handler already did its own VB validation before calling Submit.
 
 6.5 Server API (owned by Teammate 1)
 Method	Path	Does

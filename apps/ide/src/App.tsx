@@ -8,7 +8,7 @@ import PropertiesPanel from './components/PropertiesPanel';
 import PreviewWindow from './components/PreviewWindow';
 import CompilingDialog from './components/CompilingDialog';
 import MakeErrorDialog from './components/MakeErrorDialog';
-import MakeResultDialog from './components/MakeResultDialog';
+import MakeResultDialog, { type MakeKind } from './components/MakeResultDialog';
 import { StoreProvider, useStore } from './store';
 import { foodbankFixture, withoutCode } from './fixtures';
 import { makeApp, type MakeAppResult } from './server';
@@ -16,7 +16,7 @@ import { makeApp, type MakeAppResult } from './server';
 type MakeState =
   | { step: 'idle' }
   | { step: 'compiling'; label: string }
-  | { step: 'result'; result: MakeAppResult }
+  | { step: 'result'; kind: MakeKind; result: MakeAppResult }
   | { step: 'error'; title: string; lines: string[] };
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -34,7 +34,7 @@ function Shell() {
     setRunning(true);
   }
 
-  function startMake(label: string) {
+  function startMake(kind: MakeKind, label: string) {
     if (ir.code) {
       const compiled = compile(ir.code.source, ir.controls);
       if (!compiled.ok) {
@@ -48,7 +48,7 @@ function Shell() {
     }
     setMake({ step: 'compiling', label });
     makeApp(ir)
-      .then((result) => setMake({ step: 'result', result }))
+      .then((result) => setMake({ step: 'result', kind, result }))
       .catch((err) =>
         setMake({ step: 'error', title: 'Server Error', lines: [err instanceof Error ? err.message : String(err)] }),
       );
@@ -79,9 +79,9 @@ function Shell() {
     {
       label: 'Make',
       items: [
-        { label: 'Make Web App...', onSelect: () => startMake('Compiling Web App...') },
-        { label: 'Make Phone Line...', onSelect: () => startMake('Compiling Phone Line...') },
-        { label: 'Make Kiosk...', onSelect: () => startMake('Compiling Kiosk...') },
+        { label: 'Make Web App...', onSelect: () => startMake('web', 'Compiling Web App...') },
+        { label: 'Make Phone Line...', onSelect: () => startMake('phone', 'Compiling Phone Line...') },
+        { label: 'Make Kiosk...', onSelect: () => startMake('kiosk', 'Compiling Kiosk...') },
       ],
     },
     { label: 'Help', items: [{ label: 'About VB Everywhere...', disabled: true }] },
@@ -100,7 +100,7 @@ function Shell() {
 
       {make.step === 'compiling' && <CompilingDialog label={make.label} />}
       {make.step === 'result' && (
-        <MakeResultDialog result={make.result} onOk={() => setMake({ step: 'idle' })} />
+        <MakeResultDialog kind={make.kind} result={make.result} onOk={() => setMake({ step: 'idle' })} />
       )}
       {make.step === 'error' && (
         <MakeErrorDialog title={make.title} lines={make.lines} onOk={() => setMake({ step: 'idle' })} />

@@ -1,0 +1,30 @@
+// SQLite storage (CLAUDE.md section 6.5). Two tables: one FormIR per app,
+// submissions tagged by channel. No ORM -- the schema is tiny.
+
+import Database from 'better-sqlite3';
+import { fileURLToPath } from 'node:url';
+
+export type Db = InstanceType<typeof Database>;
+
+export function createDb(path?: string): Db {
+  const dbPath = path ?? process.env.DB_PATH ?? fileURLToPath(new URL('../data.db', import.meta.url));
+  const db = new Database(dbPath);
+  if (dbPath !== ':memory:') db.pragma('journal_mode = WAL');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS apps (
+      id TEXT PRIMARY KEY,
+      ir TEXT NOT NULL,
+      createdAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      appId TEXT NOT NULL REFERENCES apps(id),
+      channel TEXT NOT NULL CHECK (channel IN ('web', 'phone', 'kiosk')),
+      data TEXT NOT NULL,
+      createdAt TEXT NOT NULL
+    );
+  `);
+
+  return db;
+}

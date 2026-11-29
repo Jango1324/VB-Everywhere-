@@ -217,8 +217,61 @@ body {
   cursor: default;
 }
 
-.vb-control.selected {
-  outline: 1px dotted #000;
+/* Clips the control's own visual; kept separate from .vb-control so the
+   selection handles (which sit a few px outside the box) aren't clipped. */
+.vb-ctl-inner {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.vb-ctl-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vb-ctl-textbox {
+  display: flex;
+  align-items: center;
+}
+
+.vb-ctl-placeholder {
+  padding: 0 4px;
+  color: #808080;
+  font-style: italic;
+}
+
+.vb-ctl-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+
+.vb-checkbox-box {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.vb-ctl-button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+/* VB6-style selection: 8 small black handles around the bounding box. */
+.vb-handle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: #000;
+  border: 1px solid #fff;
+  z-index: 5;
 }
 
 /* ---- properties window ---- */

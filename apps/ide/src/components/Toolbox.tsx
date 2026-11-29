@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { ControlType } from '@vbe/ir';
+import { useStore } from '../store';
 import Window from './Window';
 
 const TOOLS: { type: ControlType; glyph: string; title: string }[] = [
@@ -11,7 +11,7 @@ const TOOLS: { type: ControlType; glyph: string; title: string }[] = [
 ];
 
 export default function Toolbox() {
-  const [selected, setSelected] = useState<ControlType | null>(null);
+  const { placing, dispatch } = useStore();
 
   return (
     <Window title="Toolbox" className="vb-toolbox">
@@ -21,8 +21,8 @@ export default function Toolbox() {
             type="button"
             key={tool.type}
             title={tool.title}
-            className={`vb-tool-button vb-raised${selected === tool.type ? ' selected' : ''}`}
-            onClick={() => setSelected(selected === tool.type ? null : tool.type)}
+            className={`vb-tool-button vb-raised${placing === tool.type ? ' selected' : ''}`}
+            onClick={() => dispatch({ type: 'setPlacing', tool: placing === tool.type ? null : tool.type })}
           >
             {tool.glyph}
           </button>

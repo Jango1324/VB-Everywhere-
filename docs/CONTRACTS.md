@@ -2,18 +2,22 @@
 
 Source of truth is `CLAUDE.md` section 6 and the actual types in `packages/ir/src/*`. This doc exists so teammates using ChatGPT/Codex (no CLAUDE.md context) can work without reading TypeScript. **Frozen — changes only with the lead's sign-off, and must be backward-compatible or announced.**
 
+**Contract v1.1** (agreed with Nathaniel/Teammate 5): additions below, all optional, backward compatible with every v1 fixture and test.
+
 ## 1. Form IR (`packages/ir/src/form.ts`)
 
-A `FormIR` is one form: its controls, their on-screen layout, and the VB code behind it.
+A `FormIR` is one form: its controls, their on-screen layout, and (optionally) the VB code behind it.
 
-- **Control types:** `Label`, `TextBox`, `ListBox`, `CheckBox`, `CommandButton`.
-- Every control has: `id` (the VB name, e.g. `txtName`, unique, case-insensitive), `type`, `label` (caption — also what's spoken on the phone line), `tabIndex` (order on phone/kiosk).
-- `TextBox` also has `input: 'text' | 'number' | 'phone'`.
-- Any control can have `required: boolean`, and `ListBox` has `items: string[]`.
+- **Control types:** `Label`, `TextBox`, `ListBox`, `CheckBox`, `CommandButton`, plus `Image` and `Slider` (**reserved for v2** — valid in the schema/types, but nothing in v1 does anything with them).
+- Every control has: `id` (the VB name, e.g. `txtName`, unique, case-insensitive — **never** the display text) and `label` (the plain display text, spoken on the phone line) as two separate required fields, plus `type`, `tabIndex` (order on phone/kiosk).
+- `TextBox` also has `input: 'text' | 'long' | 'number' | 'phone'`. (`'date'` is reserved for v2 — don't use it yet, it isn't accepted.)
+- Any control can have `required: boolean`. `input: 'number'` controls can have `min`/`max: number`. `TextBox` (`text`/`long`) can have `maxLength: number`. `ListBox` has `items: string[]`.
 - `pii: true` marks personal data — encrypted at rest, never logged, never sent to the AI draft endpoint.
+- `style` is **reserved for v2** — accepted by the schema, ignored by everything in v1.
 - VB-readable/writable control properties: `Text` (TextBox), `Caption` (Label, CommandButton), `Value` (CheckBox), `ListIndex`/`Text` (ListBox), `Visible`, `Enabled` (all).
+- `form` also takes an optional `description: string` and an optional `theme`, one of the `THEMES` list (`"classic"`, `"high-contrast"`) — themes are CSS templates the **apps** ship; a `FormIR` never carries CSS itself. `form.pages` is **reserved for v2**, accepted and ignored in v1.
 - `layout` gives each control's `x, y, w, h` — used by the IDE and web renderer only (not phone/kiosk).
-- `code.source` is the raw VB text; `code.ast` is its parsed, checked AST (below).
+- `code` is **optional** — a form with no VB code at all is valid (it can still be submitted; see the runtime's built-in validation below). When present, `code.source` is the raw VB text and `code.ast` is its parsed, checked AST (below).
 
 See `packages/ir/src/form.ts` for the exact TypeScript and `packages/ir/src/form.schema.json` for the JSON Schema (validate IR JSON against this if you're not using TypeScript).
 
@@ -61,6 +65,23 @@ Value  = string | number | boolean
 ```
 
 UI code treats `Effect`s as the *only* output of the runtime — never reach into runtime internals.
+
+### 4.1 Built-in submit validation (v1.1, implemented by Teammate 5 — not in `@vbe/ir`'s mock)
+
+The runtime validates automatically, independent of any VB code — this is what lets a form with no `code` at all still be submitted safely. It triggers in two cases:
+
+- a `CommandButton` is clicked and has **no** `_Click` handler, or
+- VB code calls `Submit`.
+
+In either case, before actually submitting, it checks every input control in order (`required`, then `input: 'number'`, then `min`/`max`, then `maxLength`) and stops at the **first** failure:
+
+| Failure | `msgbox` text |
+|---|---|
+| `required` and empty | `<label> is required` |
+| `input: 'number'` and not numeric | `<label> must be a number` |
+| outside `min`/`max` | `<label> must be between <min> and <max>` |
+
+On the first failure it returns `{type:'msgbox', text: ...}` and does **not** submit. If every control passes, it returns the `{type:'submit', data: ...}` effect as usual. This runs even for a handler that already did its own VB validation before calling `Submit` (e.g. `foodbank.vbf`) — so `txtHouseholdSize`'s `min`/`max` are enforced by the runtime even though the fixture's own VB code only checks `IsNumeric`.
 
 ## 5. Server API (owned by Teammate 1, `apps/server`)
 

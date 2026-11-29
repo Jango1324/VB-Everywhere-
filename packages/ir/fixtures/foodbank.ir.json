@@ -1,6 +1,10 @@
 {
   "version": 1,
-  "form": { "name": "FoodBankSignup", "caption": "Food Bank Sign-Up" },
+  "form": {
+    "name": "FoodBankSignup",
+    "caption": "Food Bank Sign-Up",
+    "description": "Sign up for a weekly food bank pickup."
+  },
   "controls": [
     {
       "id": "txtName",
@@ -17,7 +21,9 @@
       "label": "Household size",
       "tabIndex": 2,
       "input": "number",
-      "required": true
+      "required": true,
+      "min": 1,
+      "max": 20
     },
     {
       "id": "lstPickupDay",

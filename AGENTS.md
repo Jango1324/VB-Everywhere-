@@ -6,8 +6,10 @@ would break a rule here, stop and ask the lead instead of guessing.
 ## Hard rules (never break these)
 
 1. Never create, edit, or delete anything in `packages/runtime/`. Hand-written
-   by a teammate who uses no AI. You may read it. Found a bug? Write a
-   failing test case in chat for the lead to file as a GitHub Issue.
+   plain JavaScript (with a hand-maintained `index.d.ts` for types) by a
+   teammate who uses no AI — AI never edits `packages/runtime`. You may read
+   it. Found a bug? Write a failing test case in chat for the lead to file
+   as a GitHub Issue.
 2. Contracts are frozen (`packages/ir`, `docs/CONTRACTS.md`). Change them
    only when the lead explicitly asks in-session. Any change must be
    backward-compatible or announced — it breaks four other people's work.
@@ -29,7 +31,7 @@ would break a rule here, stop and ask the lead instead of guessing.
 ```
 packages/ir/         @vbe/ir — IR types, AST, schema, fixtures, mock runtime   (lead)
 packages/compiler/   @vbe/compiler — VB source -> FormIR with checked AST     (lead)
-packages/runtime/    @vbe/runtime — interpreter, HAND-WRITTEN, DO NOT TOUCH   (Teammate 5)
+packages/runtime/    @vbe/runtime — interpreter, HAND-WRITTEN JS + .d.ts, DO NOT TOUCH (Teammate 5)
 apps/ide/            React + Vite + TS, the VB6 designer                     (lead)
 apps/server/         Node + Express + SQLite                                 (Teammate 1)
 apps/kiosk/          Vite, legacy build for old phones                       (Teammate 3)

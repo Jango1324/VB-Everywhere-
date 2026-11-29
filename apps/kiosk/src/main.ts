@@ -11,16 +11,14 @@ import type {
 
 import fixture from '../../../packages/ir/fixtures/foodbank.ir.json';
 
+import { getAppId, loadBundle } from './bundle';
+
 import {
   renderControl,
   renderMessage,
   renderThankYou,
   renderError,
 } from './screens';
-
-// ponytail: local fixture instead of remote bundle
-// -> upgrade: fetch and verify signed server bundles.
-const ir = fixture as FormIR;
 
 const root = document.getElementById('app');
 
@@ -30,9 +28,9 @@ if (!root) {
 
 const app: HTMLElement = root;
 
-const controls = ir.controls
-  .slice()
-  .sort((a, b) => a.tabIndex - b.tabIndex);
+let ir: FormIR;
+let appId: string | null = null;
+let controls: Control[] = [];
 
 interface ControlState {
   value: Value;
@@ -47,12 +45,59 @@ let currentIndex = 0;
 let messages: string[] = [];
 let error = '';
 let submitted = false;
+let submitting = false;
 let resetTimer: number | undefined;
 
 function visibleControls(): Control[] {
   return controls.filter(
     (control) => states[control.id].visible,
   );
+}
+
+async function submit(
+  data: Record<string, Value>,
+): Promise<void> {
+  if (submitting || submitted) return;
+
+  if (!appId) {
+    // ponytail: local fixture demo has no server appId
+    // -> upgrade: publish the fixture before submitting.
+    submitted = true;
+    render();
+    return;
+  }
+
+  submitting = true;
+  error = '';
+  render();
+
+  try {
+    const response = await fetch(
+      `/api/apps/${encodeURIComponent(appId)}/submissions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          channel: 'kiosk',
+          data,
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      error = `Submission rejected (${response.status}). Please check your answers.`;
+    } else {
+      submitted = true;
+    }
+  } catch {
+    error =
+      'Unable to confirm submission. Check with staff before trying again.';
+  } finally {
+    submitting = false;
+    render();
+  }
 }
 
 function applyEffects(effects: Effect[]): void {
@@ -100,9 +145,7 @@ function applyEffects(effects: Effect[]): void {
         break;
 
       case 'submit':
-        // ponytail: acknowledge local submission only
-        // -> upgrade: send to the server and await success.
-        submitted = true;
+        void submit(effect.data);
         break;
 
       case 'error':
@@ -113,7 +156,7 @@ function applyEffects(effects: Effect[]): void {
 }
 
 function dispatch(event: UiEvent): boolean {
-  if (submitted) return false;
+  if (submitted || submitting) return false;
 
   const hadError = error !== '';
   error = '';
@@ -135,6 +178,17 @@ function dispatch(event: UiEvent): boolean {
 }
 
 function render(): void {
+  if (submitting) {
+    app.textContent = '';
+
+    const message = document.createElement('p');
+    message.textContent = 'Submitting your answers...';
+    message.setAttribute('role', 'status');
+
+    app.appendChild(message);
+    return;
+  }
+
   if (messages.length > 0) {
     renderMessage(app, messages[0], () => {
       messages.shift();
@@ -170,11 +224,15 @@ function render(): void {
   const state = states[control.id];
 
   renderControl(app, {
-    title: ir.form.caption,
+    title: appId
+      ? ir.form.caption
+      : `${ir.form.caption} (Demo)`,
+
     control: {
       ...control,
       label: state.caption,
     },
+
     value: state.value,
     enabled: state.enabled,
     index: currentIndex,
@@ -182,7 +240,7 @@ function render(): void {
     error,
 
     onChange(value) {
-      if (!state.enabled) return;
+      if (!state.enabled || submitting) return;
 
       const changed = dispatch({
         type: 'change',
@@ -190,13 +248,14 @@ function render(): void {
         value,
       });
 
-      // Avoid replacing the input on every keystroke.
       if (control.type !== 'TextBox' || changed) {
         render();
       }
     },
 
     onBack() {
+      if (submitting) return;
+
       if (currentIndex > 0) {
         currentIndex -= 1;
         error = '';
@@ -205,6 +264,8 @@ function render(): void {
     },
 
     onNext() {
+      if (submitting) return;
+
       if (currentIndex < available.length - 1) {
         currentIndex += 1;
         error = '';
@@ -213,7 +274,7 @@ function render(): void {
     },
 
     onClick() {
-      if (!state.enabled) return;
+      if (!state.enabled || submitting) return;
 
       dispatch({
         type: 'click',
@@ -236,6 +297,7 @@ function reset(): void {
   messages = [];
   error = '';
   submitted = false;
+  submitting = false;
 
   for (const control of controls) {
     states[control.id] = {
@@ -247,7 +309,10 @@ function reset(): void {
   }
 
   try {
+    // ponytail: mock runtime until Nathaniel's runtime is merged
+    // -> upgrade: import createSession from @vbe/runtime.
     session = mock.createSession(ir);
+
     applyEffects(session.start());
     render();
   } catch {
@@ -255,4 +320,33 @@ function reset(): void {
   }
 }
 
-reset();
+async function initialize(): Promise<void> {
+  app.textContent = 'Loading form...';
+
+  try {
+    appId = getAppId();
+
+    if (appId) {
+      ir = await loadBundle(appId);
+    } else if (window.location.pathname === '/') {
+      ir = fixture as FormIR;
+    } else {
+      throw new Error('Invalid kiosk URL.');
+    }
+
+    controls = ir.controls
+      .slice()
+      .sort((a, b) => a.tabIndex - b.tabIndex);
+
+    reset();
+  } catch (cause) {
+    renderError(
+      app,
+      cause instanceof Error
+        ? cause.message
+        : 'Unable to load the form.',
+    );
+  }
+}
+
+void initialize();

@@ -402,3 +402,82 @@ body {
   min-width: 72px;
   padding: 3px 0;
 }
+
+/* ---- Make menu: compiling / error / result dialogs ---- */
+
+.vb-progress-track {
+  height: 14px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+
+.vb-progress-bar {
+  height: 100%;
+  width: 40%;
+  background: repeating-linear-gradient(45deg, #000080 0 8px, #1084d0 8px 16px);
+  animation: vb-progress-sweep 1s linear infinite;
+}
+
+@keyframes vb-progress-sweep {
+  from {
+    margin-left: -40%;
+  }
+  to {
+    margin-left: 100%;
+  }
+}
+
+.vb-error-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.vb-error-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #c00000;
+  color: #fff;
+  font-weight: bold;
+  text-align: center;
+  line-height: 18px;
+}
+
+.vb-make-result-dialog {
+  width: 320px;
+}
+
+.vb-make-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.vb-make-open-button {
+  padding: 3px 14px;
+  text-decoration: none;
+  color: #000;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.vb-make-phone {
+  text-align: center;
+  font-size: 22px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  padding: 8px 4px;
+  margin-bottom: 10px;
+}
+
+.vb-make-qr-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+}

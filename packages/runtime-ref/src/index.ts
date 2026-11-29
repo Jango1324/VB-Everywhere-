@@ -4,3 +4,7 @@
 // primary engine; never edit that package.
 
 export { createSession, restoreSession } from './session.ts';
+export { runSubmitChecks } from './validate.ts';
+export type { ControlProps } from './state.ts';
+export { buildState, initialControlProps } from './state.ts';
+export { isNumericString } from './values.ts';

@@ -11,6 +11,10 @@
 // ENGINE=ref node scripts/try-engine.mjs  -> run the same scenarios against
 // @vbe/runtime-ref (the reference implementation) instead of @vbe/runtime.
 //
+// ENGINE=adapter node scripts/try-engine.mjs -> run against @vbe/runtime-adapter,
+// which adapts Nathaniel's real packages/runtime Engine to this contract. VB
+// scenarios are expected to fail there (it doesn't interpret VB code).
+//
 // steps.json format (an array):
 //   [ { "event": { "type": "change", "id": "txtName", "value": "Ana" } },
 //     { "event": { "type": "click", "id": "cmdSubmit" }, "expectTypes": ["submit"] } ]
@@ -24,6 +28,8 @@ import { isDeepStrictEqual, inspect } from 'node:util';
 let runtime;
 if (process.env.ENGINE === 'ref') {
   runtime = await import('@vbe/runtime-ref');
+} else if (process.env.ENGINE === 'adapter') {
+  runtime = await import('@vbe/runtime-adapter');
 } else {
   try {
     runtime = await import('@vbe/runtime');

@@ -51,8 +51,11 @@ export function createApp(db: Db, options: CreateAppOptions = {}) {
   // itself (loopback) -- without this, req.ip is 127.0.0.1 for every caller,
   // so the per-IP rate limits below would be shared by the whole internet.
   // 'loopback' only trusts X-Forwarded-For from a loopback hop, so it can't
-  // be spoofed by a client connecting from outside the machine.
-  app.set('trust proxy', 'loopback');
+  // be spoofed by a client connecting from outside the machine. A real
+  // deploy (Railway) sits behind exactly one reverse proxy hop instead, which
+  // sets X-Forwarded-For correctly -- TRUST_PROXY=1 trusts that one hop
+  // without trusting further hops a client could spoof in.
+  app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : 'loopback');
   app.use(securityHeaders);
   app.use(cors());
   app.use(express.json({ limit: BODY_LIMIT }));
@@ -286,6 +289,15 @@ export function createApp(db: Db, options: CreateAppOptions = {}) {
   if (existsSync(dashboardDist)) {
     app.use('/d/:appId', express.static(dashboardDist));
     app.get('/d/:appId', (req, res) => res.sendFile(path.join(dashboardDist, 'index.html')));
+  }
+
+  // Serves the built IDE at /ide in production (same origin as the API), so
+  // the IDE's relative API base (apps/ide/src/server.ts DEFAULT_API_URL)
+  // resolves to this server with no VITE_API_URL needed at build time.
+  const ideDist = fileURLToPath(new URL('../../ide/dist', import.meta.url));
+  if (existsSync(ideDist)) {
+    app.use('/ide', express.static(ideDist));
+    app.get('/ide', (req, res) => res.sendFile(path.join(ideDist, 'index.html')));
   }
 
   app.use((req, res) => res.status(404).json({ error: 'not found' }));

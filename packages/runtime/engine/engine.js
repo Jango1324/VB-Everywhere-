@@ -1,4 +1,4 @@
-class Engine{
+export class Engine{
     // ast is parsed JSON file
     constructor(ast){
         this.ast = ast;

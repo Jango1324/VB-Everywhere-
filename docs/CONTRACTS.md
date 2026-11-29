@@ -80,6 +80,7 @@ In either case, before actually submitting, it checks every input control in ord
 | `required` and empty | `<label> is required` |
 | `input: 'number'` and not numeric | `<label> must be a number` |
 | outside `min`/`max` | `<label> must be between <min> and <max>` |
+| over `maxLength` | `<label> must be at most <maxLength> characters.` |
 
 On the first failure it returns `{type:'msgbox', text: ...}` and does **not** submit. If every control passes, it returns the `{type:'submit', data: ...}` effect as usual. This runs even for a handler that already did its own VB validation before calling `Submit` (e.g. `foodbank.vbf`) — so `txtHouseholdSize`'s `min`/`max` are enforced by the runtime even though the fixture's own VB code only checks `IsNumeric`.
 

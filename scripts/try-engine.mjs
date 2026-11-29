@@ -8,6 +8,9 @@
 //   node scripts/try-engine.mjs my-form.ir.json          -> start() + print effects for another form
 //   node scripts/try-engine.mjs my-form.ir.json steps.json
 //
+// ENGINE=ref node scripts/try-engine.mjs  -> run the same scenarios against
+// @vbe/runtime-ref (the reference implementation) instead of @vbe/runtime.
+//
 // steps.json format (an array):
 //   [ { "event": { "type": "change", "id": "txtName", "value": "Ana" } },
 //     { "event": { "type": "click", "id": "cmdSubmit" }, "expectTypes": ["submit"] } ]
@@ -19,10 +22,14 @@ import { isDeepStrictEqual, inspect } from 'node:util';
 
 // ---------- load the engine ----------
 let runtime;
-try {
-  runtime = await import('@vbe/runtime');
-} catch {
-  runtime = await import(new URL('../packages/runtime/src/index.js', import.meta.url));
+if (process.env.ENGINE === 'ref') {
+  runtime = await import('@vbe/runtime-ref');
+} else {
+  try {
+    runtime = await import('@vbe/runtime');
+  } catch {
+    runtime = await import(new URL('../packages/runtime/src/index.js', import.meta.url));
+  }
 }
 const { createSession } = runtime;
 if (typeof createSession !== 'function') {

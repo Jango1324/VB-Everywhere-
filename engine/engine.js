@@ -23,16 +23,16 @@ class Engine{
             let editable = true;
             switch(e.type){
                 case "textinput":{
-                    this.pageData[page].data[id] = {v:"",d:1,r:e.required};
+                    this.pageData[page].data[id] = {v:"",t:"ti",d:1,r:e.required};
                 };break;
                 case "numberinput":{
-                    this.pageData[page].data[id] = {v:0,d:1,r:e.required};
+                    this.pageData[page].data[id] = {v:0,t:"ni",d:1,r:e.required};
                 };break;
                 case "button":{
-                    this.pageData[page].data[id] = {v:false,d:1,r:e.required};
+                    this.pageData[page].data[id] = {v:false,t:"b",d:1,r:e.required};
                 };break;
                 case "list":{
-                    this.pageData[page].data[id] = {v:"",d:1,r:e.required};
+                    this.pageData[page].data[id] = {v:"",t:"l",d:1,r:e.required};
                 };break;
                 default:{
                     editable = false;
@@ -69,11 +69,42 @@ class Engine{
         if(data === undefined){
             throw new Error("Cannot handle invalid data");
         }
+        switch(data.t){
+            case "ti":{
+                if(typeof(val) === "string"){
+                    data.v = val;
+                }else{
+                    throw new Error("Can't update string with non-string");
+                }
+            }break;
+            case "ni":{
+                if(typeof(val) === "number"){
+                    data.v = val;
+                }else{
+                    throw new Error("Can't update number with non-number");
+                }
+            }break;
+            case "b":{
+                if(typeof(val) === "boolean"){
+                    data.v = val;
+                }else{
+                    throw new Error("Can't update boolean with non-boolean");
+                }
+            }break;
+            case "l":{
+                // @TODO: Check if string is in list
+                if(typeof(val) === "string"){
+                    data.v = val;
+                }else{
+                    throw new Error("Can't update list with non-string");
+                }
+            }break;
+        }
+        
         if(data.r === 1){
             data.r = 0;
             --this.required;
         }
         data.d = 0;
-        data.v = val;
     }
 }

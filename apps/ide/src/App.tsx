@@ -1,12 +1,23 @@
 import { useEffect, useState } from 'react';
+import { compile } from '@vbe/compiler';
 import './vb6.css';
 import MenuBar, { type Menu } from './components/MenuBar';
 import Toolbox from './components/Toolbox';
 import FormWindow from './components/FormWindow';
 import PropertiesPanel from './components/PropertiesPanel';
 import PreviewWindow from './components/PreviewWindow';
+import CompilingDialog from './components/CompilingDialog';
+import MakeErrorDialog from './components/MakeErrorDialog';
+import MakeResultDialog from './components/MakeResultDialog';
 import { StoreProvider, useStore } from './store';
 import { foodbankFixture, withoutCode } from './fixtures';
+import { makeApp, type MakeAppResult } from './server';
+
+type MakeState =
+  | { step: 'idle' }
+  | { step: 'compiling'; label: string }
+  | { step: 'result'; result: MakeAppResult }
+  | { step: 'error'; title: string; lines: string[] };
 
 function isEditableTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
@@ -16,10 +27,31 @@ function Shell() {
   const { ir, selectedId, dispatch } = useStore();
   const [running, setRunning] = useState(false);
   const [runKey, setRunKey] = useState(0);
+  const [make, setMake] = useState<MakeState>({ step: 'idle' });
 
   function startRun() {
     setRunKey((k) => k + 1);
     setRunning(true);
+  }
+
+  function startMake(label: string) {
+    if (ir.code) {
+      const compiled = compile(ir.code.source, ir.controls);
+      if (!compiled.ok) {
+        setMake({
+          step: 'error',
+          title: 'Compile Error',
+          lines: compiled.errors.map((e) => `Line ${e.line}, Col ${e.col}: ${e.message}`),
+        });
+        return;
+      }
+    }
+    setMake({ step: 'compiling', label });
+    makeApp(ir)
+      .then((result) => setMake({ step: 'result', result }))
+      .catch((err) =>
+        setMake({ step: 'error', title: 'Server Error', lines: [err instanceof Error ? err.message : String(err)] }),
+      );
   }
 
   useEffect(() => {
@@ -47,9 +79,9 @@ function Shell() {
     {
       label: 'Make',
       items: [
-        { label: 'Make Web App...', disabled: true },
-        { label: 'Make Phone Line...', disabled: true },
-        { label: 'Make Kiosk...', disabled: true },
+        { label: 'Make Web App...', onSelect: () => startMake('Compiling Web App...') },
+        { label: 'Make Phone Line...', onSelect: () => startMake('Compiling Phone Line...') },
+        { label: 'Make Kiosk...', onSelect: () => startMake('Compiling Kiosk...') },
       ],
     },
     { label: 'Help', items: [{ label: 'About VB Everywhere...', disabled: true }] },
@@ -65,6 +97,14 @@ function Shell() {
         <PropertiesPanel />
       </div>
       {running && <PreviewWindow key={runKey} ir={ir} onClose={() => setRunning(false)} />}
+
+      {make.step === 'compiling' && <CompilingDialog label={make.label} />}
+      {make.step === 'result' && (
+        <MakeResultDialog result={make.result} onOk={() => setMake({ step: 'idle' })} />
+      )}
+      {make.step === 'error' && (
+        <MakeErrorDialog title={make.title} lines={make.lines} onOk={() => setMake({ step: 'idle' })} />
+      )}
     </div>
   );
 }

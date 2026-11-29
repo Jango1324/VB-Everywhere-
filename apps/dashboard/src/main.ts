@@ -2,6 +2,7 @@ import {
   channels,
   countSubmissions,
   parseSubmission,
+  parseSubmissionList,
 } from './submissions';
 
 import type {
@@ -52,55 +53,63 @@ function createCell(text: string): HTMLTableCellElement {
   return cell;
 }
 
-function addSubmission(submission: Submission): void {
-  submissions.unshift(submission);
+function render(): void {
+  table.textContent = '';
 
-  const row = document.createElement('tr');
-
-  row.appendChild(
-    createCell(
-      new Date(submission.createdAt).toLocaleTimeString(),
-    ),
+  const sorted = submissions.slice().sort(
+    (a, b) =>
+      Date.parse(b.createdAt) - Date.parse(a.createdAt),
   );
 
-  const channelCell = createCell(
-    submission.channel.toUpperCase(),
-  );
+  for (const submission of sorted) {
+    const row = document.createElement('tr');
 
-  channelCell.className =
-    `channel ${submission.channel}`;
-
-  row.appendChild(channelCell);
-
-  const fields = submission.data;
-  const details: string[] = [];
-
-  if (fields.txtHouseholdSize !== undefined) {
-    details.push(
-      `Household: ${String(fields.txtHouseholdSize)}`,
+    row.appendChild(
+      createCell(
+        new Date(submission.createdAt).toLocaleString(),
+      ),
     );
+
+    const channelCell = createCell(
+      submission.channel.toUpperCase(),
+    );
+
+    channelCell.className =
+      `channel ${submission.channel}`;
+
+    row.appendChild(channelCell);
+
+    const fields = submission.data;
+    const details: string[] = [];
+
+    if (fields.txtHouseholdSize !== undefined) {
+      details.push(
+        `Household: ${String(fields.txtHouseholdSize)}`,
+      );
+    }
+
+    if (fields.lstPickupDay !== undefined) {
+      details.push(
+        `Pickup: ${String(fields.lstPickupDay)}`,
+      );
+    }
+
+    if (typeof fields.chkDelivery === 'boolean') {
+      details.push(
+        `Delivery: ${fields.chkDelivery ? 'Yes' : 'No'}`,
+      );
+    }
+
+    row.appendChild(
+      createCell(
+        details.join(' | ') || 'Submission received',
+      ),
+    );
+
+    table.appendChild(row);
   }
 
-  if (fields.lstPickupDay !== undefined) {
-    details.push(
-      `Pickup: ${String(fields.lstPickupDay)}`,
-    );
-  }
-
-  if (typeof fields.chkDelivery === 'boolean') {
-    details.push(
-      `Delivery: ${fields.chkDelivery ? 'Yes' : 'No'}`,
-    );
-  }
-
-  row.appendChild(
-    createCell(details.join(' | ') || 'Submission received'),
-  );
-
-  table.insertBefore(row, table.firstChild);
-
-  emptyState.hidden = true;
-
+  emptyState.hidden = submissions.length > 0;
   updateCounters();
 }
 
@@ -110,7 +119,7 @@ function simulateSubmission(): void {
 
   const days = ['Mon', 'Wed', 'Fri'];
 
-  addSubmission({
+  submissions.push({
     channel,
     createdAt: new Date().toISOString(),
     data: {
@@ -123,50 +132,124 @@ function simulateSubmission(): void {
       chkDelivery: Math.random() > 0.5,
     },
   });
+
+  render();
 }
 
 function connect(apiUrl: string, appId: string): void {
   simulateButton.hidden = true;
 
+  const base = apiUrl.replace(/\/+$/, '');
+  const endpoint =
+    `${base}/api/apps/${encodeURIComponent(appId)}`;
+
+  let stream: EventSource;
+  let loading = false;
+  let refreshPending = false;
+  let connected = false;
+  let closed = false;
+
+  async function refresh(): Promise<void> {
+    if (closed) return;
+
+    if (loading) {
+      refreshPending = true;
+      return;
+    }
+
+    loading = true;
+
+    try {
+      const response = await fetch(
+        `${endpoint}/submissions`,
+        { cache: 'no-store' },
+      );
+
+      if (!response.ok) {
+        throw new Error('Unable to load submissions.');
+      }
+
+      const result: unknown = await response.json();
+      const loaded = parseSubmissionList(result);
+
+      if (closed) return;
+
+      submissions.length = 0;
+
+      for (const submission of loaded) {
+        submissions.push(submission);
+      }
+
+      render();
+
+      setStatus(
+        connected
+          ? 'Live connection'
+          : 'Submissions loaded - Connecting to live stream',
+        connected ? 'connected' : '',
+      );
+    } catch {
+      if (!closed) {
+        setStatus(
+          'Unable to load submissions',
+          'disconnected',
+        );
+      }
+    } finally {
+      loading = false;
+
+      if (refreshPending && !closed) {
+        refreshPending = false;
+        void refresh();
+      }
+    }
+  }
+
   setStatus('Connecting to server...');
 
   try {
-    const url =
-      `${apiUrl.replace(/\/+$/, '')}` +
-      `/api/apps/${encodeURIComponent(appId)}/stream`;
-
-    const stream = new EventSource(url);
+    stream = new EventSource(`${endpoint}/stream`);
 
     stream.onopen = () => {
-      setStatus('Live connection', 'connected');
+      connected = true;
+      void refresh();
     };
 
-    stream.onmessage = (event) => {
-      const submission = parseSubmission(event.data);
-
-      if (!submission) {
+    function onSubmission(event: MessageEvent): void {
+      if (!parseSubmission(event.data)) {
         setStatus(
-          'Invalid submission received - ignored',
-          'disconnected',
+          'Unexpected live event - Refreshing submissions',
         );
-        return;
       }
 
-      addSubmission(submission);
-      setStatus('Live connection', 'connected');
-    };
+      // ponytail: reload the authoritative submission list
+      // on each live event to avoid duplicate entries.
+      // -> upgrade: merge events using stable submission IDs.
+      void refresh();
+    }
+
+    stream.onmessage = onSubmission;
+
+    stream.addEventListener(
+      'submission',
+      onSubmission,
+    );
 
     stream.onerror = () => {
+      connected = false;
+
       setStatus(
-        'Connection lost - reconnecting...',
+        'Connection lost - Reconnecting...',
         'disconnected',
       );
     };
 
-    // EventSource automatically attempts reconnection.
     window.addEventListener('pagehide', () => {
+      closed = true;
       stream.close();
     });
+
+    void refresh();
   } catch {
     setStatus(
       'Unable to connect to server',
@@ -185,7 +268,7 @@ const apiUrl = import.meta.env.VITE_API_URL as
   | string
   | undefined;
 
-updateCounters();
+render();
 
 if (appId && apiUrl) {
   connect(apiUrl, appId);
@@ -197,8 +280,6 @@ if (appId && apiUrl) {
     'disconnected',
   );
 } else {
-  // ponytail: explicit demo mode when no appId is supplied
-  // -> upgrade: launch dashboard from the IDE with appId.
   setStatus('Demo mode - Server not connected');
 
   simulateButton.addEventListener(

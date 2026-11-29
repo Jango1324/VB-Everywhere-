@@ -1,0 +1,257 @@
+/* VB6 look: grey 3D chrome, navy titlebars, system font stack. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #808080;
+  font-family: 'MS Sans Serif', Tahoma, sans-serif;
+  font-size: 11px;
+  color: #000;
+  -webkit-font-smoothing: none;
+}
+
+/* ---- 3D bevels ---- */
+
+.vb-raised {
+  border-top: 1px solid #fff;
+  border-left: 1px solid #fff;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+  box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080;
+  background: #c0c0c0;
+}
+
+.vb-sunken {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #fff;
+  border-bottom: 1px solid #fff;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #dfdfdf;
+  background: #fff;
+}
+
+.vb-titlebar {
+  background: linear-gradient(to right, #000080, #1084d0);
+  color: #fff;
+  font-weight: bold;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.vb-titlebar-buttons {
+  display: flex;
+  gap: 2px;
+}
+
+.vb-titlebar-buttons span {
+  width: 14px;
+  height: 12px;
+  line-height: 12px;
+  text-align: center;
+  font-size: 9px;
+  color: #000;
+}
+
+/* ---- shell ---- */
+
+.vb-shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #c0c0c0;
+}
+
+.vb-shell > .vb-titlebar {
+  flex: none;
+}
+
+/* ---- menu bar ---- */
+
+.vb-menubar {
+  flex: none;
+  display: flex;
+  background: #c0c0c0;
+  border-bottom: 1px solid #808080;
+  padding: 1px 2px;
+  position: relative;
+}
+
+.vb-menu-item {
+  position: relative;
+}
+
+.vb-menu-button {
+  font-family: inherit;
+  font-size: 11px;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 3px 8px;
+  cursor: default;
+}
+
+.vb-menu-button:hover,
+.vb-menu-button.open {
+  border-top: 1px solid #fff;
+  border-left: 1px solid #fff;
+  border-right: 1px solid #404040;
+  border-bottom: 1px solid #404040;
+}
+
+.vb-menu-button:focus-visible {
+  outline: 1px dotted #000;
+}
+
+.vb-menu-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 50;
+  min-width: 180px;
+  padding: 2px;
+}
+
+.vb-menu-dropdown button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  font-size: 11px;
+  background: transparent;
+  border: none;
+  padding: 4px 10px;
+  cursor: default;
+}
+
+.vb-menu-dropdown button:hover:not(:disabled) {
+  background: #000080;
+  color: #fff;
+}
+
+.vb-menu-dropdown button:disabled {
+  color: #808080;
+}
+
+/* ---- MDI workspace ---- */
+
+.vb-mdi {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  background: #808080;
+  overflow: auto;
+}
+
+.vb-window {
+  display: flex;
+  flex-direction: column;
+}
+
+.vb-window-body {
+  flex: 1;
+  padding: 6px;
+  overflow: auto;
+}
+
+/* ---- toolbox ---- */
+
+.vb-toolbox {
+  width: 72px;
+  flex: none;
+}
+
+.vb-toolbox-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.vb-tool-button {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+  cursor: default;
+}
+
+.vb-tool-button.selected {
+  border-top: 1px solid #404040;
+  border-left: 1px solid #404040;
+  border-right: 1px solid #fff;
+  border-bottom: 1px solid #fff;
+  box-shadow: inset 1px 1px 0 #808080, inset -1px -1px 0 #dfdfdf;
+}
+
+/* ---- form canvas ---- */
+
+.vb-form-window {
+  width: 496px;
+  flex: none;
+}
+
+.vb-canvas {
+  position: relative;
+  width: 480px;
+  height: 360px;
+  background-color: #c0c0c0;
+  background-image: radial-gradient(#808080 1px, transparent 1px);
+  background-size: 8px 8px;
+  overflow: hidden;
+}
+
+.vb-control {
+  position: absolute;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: default;
+}
+
+.vb-control.selected {
+  outline: 1px dotted #000;
+}
+
+/* ---- properties window ---- */
+
+.vb-properties {
+  width: 220px;
+  flex: none;
+}
+
+.vb-prop-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  border-bottom: 1px solid #dfdfdf;
+}
+
+.vb-prop-row label {
+  flex: 0 0 84px;
+  font-size: 11px;
+}
+
+.vb-prop-row input[type='text'],
+.vb-prop-row input[type='number'],
+.vb-prop-row textarea,
+.vb-prop-row select {
+  flex: 1;
+  font-family: inherit;
+  font-size: 11px;
+  width: 100%;
+}
+
+.vb-empty {
+  color: #404040;
+  font-style: italic;
+}

@@ -274,12 +274,14 @@ export function createApp(db: Db, options: CreateAppOptions = {}) {
   // Teammate 3 has built it -- same build both paths, apps/kiosk tells the two
   // apart from the URL itself, so the engine/validation never drifts between
   // channels (CLAUDE.md section 1). Absent until built -- no route registered.
+  // Looped instead of two hand-duplicated blocks so /k and /a can't drift
+  // apart the way they did in production (one mounted, the other forgotten).
   const kioskDist = fileURLToPath(new URL('../../kiosk/dist', import.meta.url));
   if (existsSync(kioskDist)) {
-    app.use('/k/:appId', express.static(kioskDist));
-    app.get('/k/:appId', (req, res) => res.sendFile(path.join(kioskDist, 'index.html')));
-    app.use('/a/:appId', express.static(kioskDist));
-    app.get('/a/:appId', (req, res) => res.sendFile(path.join(kioskDist, 'index.html')));
+    for (const prefix of ['/k', '/a']) {
+      app.use(`${prefix}/:appId`, express.static(kioskDist));
+      app.get(`${prefix}/:appId`, (req, res) => res.sendFile(path.join(kioskDist, 'index.html')));
+    }
   }
 
   // Serves the dashboard SPA at /d/:appId (same pattern as the kiosk above),

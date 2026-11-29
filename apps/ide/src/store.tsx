@@ -1,5 +1,6 @@
 import { createContext, useContext, useReducer, type ReactNode } from 'react';
 import type { Control, ControlType, FormIR } from '@vbe/ir';
+import type { CompileError, CompileResult } from '@vbe/compiler';
 
 export const GRID = 8;
 export function snap(n: number): number {
@@ -58,7 +59,17 @@ function nextTabIndex(ir: FormIR): number {
   return ir.controls.reduce((max, c) => Math.max(max, c.tabIndex), 0) + 1;
 }
 
-export type State = { ir: FormIR; selectedId: string | null; placing: ControlType | null; appId: string | null; ownerKey: string | null };
+export type State = {
+  ir: FormIR;
+  selectedId: string | null;
+  placing: ControlType | null;
+  appId: string | null;
+  ownerKey: string | null;
+  // The Code window's live text, kept even when it doesn't compile (ir.code
+  // only ever holds the last version that compiled cleanly, see 'setCode').
+  codeDraft: string;
+  codeErrors: CompileError[];
+};
 
 export type Action =
   // appId/ownerKey: restored for this form (File > Open, looked up by form
@@ -71,7 +82,8 @@ export type Action =
   | { type: 'update'; id: string; patch: Partial<Control> }
   | { type: 'rename'; id: string; newId: string }
   | { type: 'delete'; id: string }
-  | { type: 'select'; id: string | null };
+  | { type: 'select'; id: string | null }
+  | { type: 'setCode'; source: string; compiled: CompileResult };
 
 // Rough MS Sans Serif advance width at 11px -- just enough to keep a
 // control's default caption from clipping inside its default box.
@@ -83,7 +95,15 @@ function widthForCaption(caption: string, minWidth: number): number {
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'setIr':
-      return { ir: action.ir, selectedId: null, placing: null, appId: action.appId, ownerKey: action.ownerKey };
+      return {
+        ir: action.ir,
+        selectedId: null,
+        placing: null,
+        appId: action.appId,
+        ownerKey: action.ownerKey,
+        codeDraft: action.ir.code?.source ?? '',
+        codeErrors: [],
+      };
     case 'setAppId':
       return { ...state, appId: action.appId, ownerKey: action.ownerKey };
     case 'setPlacing':
@@ -165,6 +185,16 @@ export function reducer(state: State, action: Action): State {
     }
     case 'select':
       return { ...state, selectedId: action.id };
+    case 'setCode':
+      if (action.compiled.ok) {
+        return {
+          ...state,
+          codeDraft: action.source,
+          codeErrors: [],
+          ir: { ...state.ir, code: { source: action.source, ast: action.compiled.ast } },
+        };
+      }
+      return { ...state, codeDraft: action.source, codeErrors: action.compiled.errors };
     default:
       return state;
   }
@@ -175,7 +205,15 @@ type StoreValue = State & { dispatch: React.Dispatch<Action> };
 const StoreContext = createContext<StoreValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, { ir: emptyForm(), selectedId: null, placing: null, appId: null, ownerKey: null });
+  const [state, dispatch] = useReducer(reducer, {
+    ir: emptyForm(),
+    selectedId: null,
+    placing: null,
+    appId: null,
+    ownerKey: null,
+    codeDraft: '',
+    codeErrors: [],
+  });
   return <StoreContext.Provider value={{ ...state, dispatch }}>{children}</StoreContext.Provider>;
 }
 

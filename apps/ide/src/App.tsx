@@ -1,17 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Control } from '@vbe/ir';
 import { compile } from '@vbe/compiler';
 import './vb6.css';
 import MenuBar, { type Menu } from './components/MenuBar';
 import Toolbox from './components/Toolbox';
 import FormWindow from './components/FormWindow';
+import CodeWindow, { type JumpTarget } from './components/CodeWindow';
 import PropertiesPanel from './components/PropertiesPanel';
 import PreviewWindow from './components/PreviewWindow';
 import CompilingDialog from './components/CompilingDialog';
 import MakeErrorDialog from './components/MakeErrorDialog';
 import MakeResultDialog, { type MakeKind } from './components/MakeResultDialog';
+import MsgBoxDialog from './components/MsgBoxDialog';
+import NewFromTemplateDialog from './components/NewFromTemplateDialog';
 import { StoreProvider, useStore, emptyForm } from './store';
 import { foodbankFixture, withoutCode } from './fixtures';
 import { makeApp, type MakeAppResult } from './server';
+import { compileErrorMessage, defaultEventFor } from './codegen';
 
 const APP_ID_STORAGE_PREFIX = 'vbe:appId:';
 const OWNER_KEY_STORAGE_PREFIX = 'vbe:ownerKey:';
@@ -55,17 +60,39 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function Shell() {
-  const { ir, selectedId, appId, ownerKey, dispatch } = useStore();
+  const { ir, selectedId, appId, ownerKey, codeErrors, dispatch } = useStore();
   const [running, setRunning] = useState(false);
   const [runKey, setRunKey] = useState(0);
   const [make, setMake] = useState<MakeState>({ step: 'idle' });
+  const [showTemplatePicker, setShowTemplatePicker] = useState(false);
+  const [view, setView] = useState<'design' | 'code'>('design');
+  const [jumpTo, setJumpTo] = useState<JumpTarget | null>(null);
+  const [blockedMsg, setBlockedMsg] = useState<string | null>(null);
+  const jumpNonceRef = useRef(0);
+
+  function openCode(object: string, event: JumpTarget['event']) {
+    jumpNonceRef.current += 1;
+    setJumpTo({ object, event, nonce: jumpNonceRef.current });
+    setView('code');
+  }
+
+  // Blocks F5/Make when the Code window has an uncompiled draft open --
+  // ir.code itself only ever holds the last version that compiled cleanly
+  // (store.tsx 'setCode'), so this is the only place that can still be broken.
+  function blockedByCodeErrors(): boolean {
+    const message = compileErrorMessage(codeErrors);
+    if (message) setBlockedMsg(message);
+    return message !== null;
+  }
 
   function startRun() {
+    if (blockedByCodeErrors()) return;
     setRunKey((k) => k + 1);
     setRunning(true);
   }
 
   function startMake(kind: MakeKind, label: string) {
+    if (blockedByCodeErrors()) return;
     if (ir.code) {
       const compiled = compile(ir.code.source, ir.controls);
       if (!compiled.ok) {
@@ -95,19 +122,29 @@ function Shell() {
       if (e.key === 'F5') {
         e.preventDefault();
         startRun();
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !running && !isEditableTarget(e.target)) {
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        setView(e.shiftKey ? 'design' : 'code');
+      } else if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        selectedId &&
+        !running &&
+        view === 'design' &&
+        !isEditableTarget(e.target)
+      ) {
         dispatch({ type: 'delete', id: selectedId });
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId, dispatch, running]);
+  }, [selectedId, dispatch, running, view]);
 
   const menus: Menu[] = [
     {
       label: 'File',
       items: [
         { label: 'New', onSelect: () => dispatch({ type: 'setIr', ir: emptyForm(), appId: null, ownerKey: null }) },
+        { label: 'New from template...', onSelect: () => setShowTemplatePicker(true) },
         {
           label: 'Open...',
           onSelect: () =>
@@ -129,6 +166,13 @@ function Shell() {
     },
     { label: 'Run', items: [{ label: 'Start  F5', onSelect: startRun }] },
     {
+      label: 'View',
+      items: [
+        { label: 'Code  F7', onSelect: () => setView('code') },
+        { label: 'Object  Shift+F7', onSelect: () => setView('design') },
+      ],
+    },
+    {
       label: 'Make',
       items: [
         { label: 'Make Web App...', onSelect: () => startMake('web', 'Compiling Web App...') },
@@ -145,10 +189,29 @@ function Shell() {
       <MenuBar menus={menus} />
       <div className="vb-mdi">
         <Toolbox />
-        <FormWindow />
+        {view === 'code' ? (
+          <CodeWindow key={ir.form.name} jumpTo={jumpTo} />
+        ) : (
+          <FormWindow
+            onOpenControl={(control: Control) => openCode(control.id, defaultEventFor(control.type))}
+            onOpenForm={() => openCode('Form', 'Load')}
+          />
+        )}
         <PropertiesPanel />
       </div>
       {running && <PreviewWindow key={runKey} ir={ir} onClose={() => setRunning(false)} />}
+
+      {blockedMsg && <MsgBoxDialog title="VB Everywhere" text={blockedMsg} onOk={() => setBlockedMsg(null)} />}
+
+      {showTemplatePicker && (
+        <NewFromTemplateDialog
+          onLoad={(templateIr) => {
+            dispatch({ type: 'setIr', ir: templateIr, appId: null, ownerKey: null });
+            setShowTemplatePicker(false);
+          }}
+          onCancel={() => setShowTemplatePicker(false)}
+        />
+      )}
 
       {make.step === 'compiling' && <CompilingDialog label={make.label} />}
       {make.step === 'result' && (

@@ -139,6 +139,34 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.channel-filter {
+  display: flex;
+  gap: 6px;
+}
+
+.filter-button {
+  padding: 8px 14px;
+  background: #e2e8f0;
+  color: #172033;
+}
+
+.filter-button:hover {
+  background: #cbd5e1;
+}
+
+.filter-button.active {
+  background: #172033;
+  color: #ffffff;
+}
+
 #empty-state {
   padding: 32px;
   margin: 16px 0;

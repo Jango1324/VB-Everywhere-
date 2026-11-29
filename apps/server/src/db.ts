@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url';
 export type Db = InstanceType<typeof Database>;
 
 export function createDb(path?: string): Db {
-  const dbPath = path ?? process.env.DB_PATH ?? fileURLToPath(new URL('../data.db', import.meta.url));
+  // In production (Docker/Railway) the repo checkout isn't writable/durable
+  // across deploys -- default to a Railway-volume-friendly path instead of
+  // apps/server/data.db. DB_PATH always wins when set, in either mode.
+  const dbPath =
+    path ??
+    process.env.DB_PATH ??
+    (process.env.NODE_ENV === 'production' ? '/data/vbe.db' : fileURLToPath(new URL('../data.db', import.meta.url)));
   const db = new Database(dbPath);
   if (dbPath !== ':memory:') db.pragma('journal_mode = WAL');
 

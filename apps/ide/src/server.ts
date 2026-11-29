@@ -5,7 +5,12 @@
 import type { FormIR } from '@vbe/ir';
 import { fakeMakeApp } from './dev/fakeServer';
 
-const DEFAULT_API_URL = 'http://localhost:8787';
+// In a real build, @vbe/server serves the built IDE at /ide on its own
+// origin (apps/server/src/app.ts), so with no VITE_API_URL baked in, fetches
+// should stay relative to that origin rather than defaulting to the dev
+// server's localhost:8787. `npm run dev -w @vbe/ide` runs on a separate Vite
+// dev port, so dev keeps the absolute default.
+const DEFAULT_API_URL = import.meta.env.PROD ? '' : 'http://localhost:8787';
 
 export interface MakeAppResult {
   appId: string;

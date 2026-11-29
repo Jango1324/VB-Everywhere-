@@ -47,7 +47,7 @@ export default function MakeResultDialog({
   }, [kind, result.kioskUrl]);
 
   function copyUrl() {
-    navigator.clipboard.writeText(result.kioskUrl).then(
+    navigator.clipboard.writeText(result.webUrl).then(
       () => setCopied(true),
       () => {},
     );
@@ -63,7 +63,7 @@ export default function MakeResultDialog({
               <input
                 className="vb-sunken vb-make-url"
                 type="text"
-                value={result.kioskUrl}
+                value={result.webUrl}
                 readOnly
                 onFocus={(e) => e.currentTarget.select()}
               />
@@ -71,11 +71,11 @@ export default function MakeResultDialog({
                 <button type="button" className="vb-raised" onClick={copyUrl}>
                   {copied ? 'Copied' : 'Copy'}
                 </button>
-                <a href={result.kioskUrl} target="_blank" rel="noreferrer" className="vb-raised vb-make-open-button">
+                <a href={result.webUrl} target="_blank" rel="noreferrer" className="vb-raised vb-make-open-button">
                   Open
                 </a>
               </div>
-              {isLocalHost(result.kioskUrl) && (
+              {isLocalHost(result.webUrl) && (
                 <p className="vb-make-warning">Only works on this computer. Set PUBLIC_BASE_URL on the server to share it.</p>
               )}
             </>

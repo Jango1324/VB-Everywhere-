@@ -88,12 +88,14 @@ On the first failure it returns `{type:'msgbox', text: ...}` and does **not** su
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/api/apps` | `FormIR` in → signs + stores → `{ appId, kioskUrl, phoneNumber }` |
-| PUT | `/api/apps/:appId` | `FormIR` in → validates, replaces the stored form (keeps existing submissions) → `{ appId, kioskUrl, phoneNumber }`; `404 { error }` if unknown. Lets a re-Make of an already-made form keep its one `appId` across web/phone/kiosk instead of forking into three. |
+| POST | `/api/apps` | `FormIR` in → signs + stores → `{ appId, kioskUrl, webUrl, phoneNumber }` |
+| PUT | `/api/apps/:appId` | `FormIR` in → validates, replaces the stored form (keeps existing submissions) → `{ appId, kioskUrl, webUrl, phoneNumber }`; `404 { error }` if unknown. Lets a re-Make of an already-made form keep its one `appId` across web/phone/kiosk instead of forking into three. |
 | GET | `/b/:appId` | Signed bundle (web + kiosk) |
+| GET | `/k/:appId` | Kiosk mode: the kiosk SPA, one question per screen, big buttons, auto-reset after Thank You, submissions tagged `kiosk` |
+| GET | `/a/:appId` | Web mode: the **same** kiosk SPA build, serving the same engine/signature-check/validation -- the app tells the two apart from the URL (`/a/` vs `/k/`) and renders all fields on one normal-size scrolling page with a single Submit button, no auto-reset, submissions tagged `web` |
 | POST | `/voice/:appId` | Phone webhook; verifies carrier signature; one runtime step → what to say next |
 | POST | `/api/apps/:appId/submissions` | Store a submission tagged `web` / `phone` / `kiosk` |
 | GET | `/api/apps/:appId/stream` | Server-sent events of new submissions |
 | POST | `/api/ai/draft` | Description → VB source (the IDE must compile it before loading it) |
 
-The IDE reads the server URL from `import.meta.env.VITE_API_URL`.
+The IDE reads the server URL from `import.meta.env.VITE_API_URL`. "Make Web App" shows `webUrl`; "Make Kiosk" shows `kioskUrl` + a QR code.

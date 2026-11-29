@@ -11,13 +11,15 @@ import type {
 
 import fixture from '../../../packages/ir/fixtures/foodbank.ir.json';
 
-import { getAppId, loadBundle } from './bundle';
+import { getAppId, isWebMode, loadBundle } from './bundle';
 
 import {
   renderControl,
   renderMessage,
   renderThankYou,
   renderError,
+  renderWebForm,
+  renderWebThankYou,
 } from './screens';
 
 const root = document.getElementById('app');
@@ -30,6 +32,7 @@ const app: HTMLElement = root;
 
 let ir: FormIR;
 let appId: string | null = null;
+let mode: 'web' | 'kiosk' = 'kiosk';
 let controls: Control[] = [];
 
 interface ControlState {
@@ -87,7 +90,7 @@ async function submit(
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          channel: 'kiosk',
+          channel: mode,
           data,
         }),
       },
@@ -210,6 +213,80 @@ function commitAnswer(control: Control): boolean {
   });
 }
 
+// Web mode (/a/:appId): every visible field on one page, with a single
+// Submit button in place of the kiosk's one-question-per-screen "Next".
+function renderWebPage(): void {
+  if (submitted) {
+    renderWebThankYou(app);
+    return;
+  }
+
+  const available = visibleControls();
+  const fields = available.filter(
+    (control) => control.type !== 'CommandButton',
+  );
+  const submitControl = available.find(
+    (control) => control.type === 'CommandButton',
+  );
+
+  renderWebForm(app, {
+    title: appId
+      ? ir.form.caption
+      : `${ir.form.caption} (Demo)`,
+
+    fields: fields.map((control) => ({
+      control: { ...control, label: states[control.id].caption },
+      value: states[control.id].value,
+      enabled: states[control.id].enabled,
+    })),
+
+    submit: submitControl
+      ? { control: submitControl, enabled: states[submitControl.id].enabled }
+      : null,
+
+    error,
+    message: messages[0] ?? null,
+
+    onChange(control, value) {
+      const state = states[control.id];
+      if (!state.enabled || submitting) return;
+
+      state.value =
+        control.type === 'CheckBox'
+          ? Boolean(value)
+          : String(value);
+
+      error = '';
+
+      if (control.type !== 'TextBox') {
+        render();
+      }
+    },
+
+    onSubmit() {
+      if (!submitControl || submitting) return;
+
+      // Commit every field's draft value to the engine (same per-control
+      // dispatch commitAnswer() uses for the kiosk's "Next"), then click
+      // Submit -- the runtime's built-in validation runs identically either way.
+      for (const control of fields) {
+        if (!commitAnswer(control)) {
+          render();
+          return;
+        }
+      }
+
+      dispatch({ type: 'click', id: submitControl.id });
+      render();
+    },
+
+    onDismissMessage() {
+      messages.shift();
+      render();
+    },
+  });
+}
+
 function render(): void {
   if (submitting) {
     app.textContent = '';
@@ -219,6 +296,11 @@ function render(): void {
     message.setAttribute('role', 'status');
 
     app.appendChild(message);
+    return;
+  }
+
+  if (mode === 'web') {
+    renderWebPage();
     return;
   }
 
@@ -385,6 +467,7 @@ async function initialize(): Promise<void> {
 
   try {
     appId = getAppId();
+    mode = isWebMode() ? 'web' : 'kiosk';
 
     if (appId) {
       ir = await loadBundle(appId);

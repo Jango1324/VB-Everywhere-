@@ -35,6 +35,7 @@ export async function fakeMakeApp(ir: FormIR, appId?: string): Promise<MakeAppRe
   return {
     appId: id,
     kioskUrl: `${origin}/b/${id}`,
+    webUrl: `${origin}/a/${id}`,
     phoneNumber: fakePhoneNumber(id),
   };
 }

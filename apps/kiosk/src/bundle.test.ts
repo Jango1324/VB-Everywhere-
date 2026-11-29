@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import nacl from 'tweetnacl';
-import { verifyBundle } from './bundle';
+import { getAppId, isWebMode, verifyBundle } from './bundle';
 
 import fixture from '../../../packages/ir/fixtures/foodbank.ir.json';
 
@@ -215,5 +215,38 @@ describe('Signed kiosk bundles', () => {
     expect(() =>
       verifyBundle(null, trustedPublicKey),
     ).toThrow('Invalid signed bundle.');
+  });
+});
+
+function stubPathname(pathname: string): void {
+  vi.stubGlobal('window', { location: { pathname } });
+}
+
+describe('getAppId / isWebMode (web vs. kiosk mode from the URL)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads the appId from a kiosk URL', () => {
+    stubPathname('/k/food-bank-123');
+    expect(getAppId()).toBe('food-bank-123');
+    expect(isWebMode()).toBe(false);
+  });
+
+  it('reads the same appId from a web URL', () => {
+    stubPathname('/a/food-bank-123');
+    expect(getAppId()).toBe('food-bank-123');
+    expect(isWebMode()).toBe(true);
+  });
+
+  it('rejects a malformed kiosk/web URL', () => {
+    stubPathname('/k/');
+    expect(() => getAppId()).toThrow('Invalid kiosk application URL.');
+  });
+
+  it('returns null for an unrelated path', () => {
+    stubPathname('/');
+    expect(getAppId()).toBeNull();
+    expect(isWebMode()).toBe(false);
   });
 });

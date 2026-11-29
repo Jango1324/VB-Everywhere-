@@ -38,6 +38,90 @@ function button(
   return node;
 }
 
+// Shared by the kiosk one-question screen and the web one-page form so a
+// TextBox/ListBox/CheckBox renders and behaves identically in both modes
+// (CLAUDE.md section 1: one engine, one validation, every channel).
+function renderInputContent(
+  control: Control,
+  value: Value,
+  enabled: boolean,
+  onChange: (value: Value) => void,
+): HTMLDivElement {
+  const content = element('div', '', 'content');
+
+  switch (control.type) {
+    case 'TextBox': {
+      const input = element('input', '', 'text-input');
+
+      input.type = control.input === 'phone'
+        ? 'tel'
+        : 'text';
+
+      if (control.input === 'number') {
+        input.setAttribute('inputmode', 'decimal');
+      }
+
+      input.value = String(value);
+      input.disabled = !enabled;
+      input.required = Boolean(control.required);
+
+      input.setAttribute('aria-label', control.label);
+      input.setAttribute('autocomplete', 'off');
+
+      input.addEventListener('input', () => {
+        onChange(input.value);
+      });
+
+      content.appendChild(input);
+      break;
+    }
+
+    case 'ListBox': {
+      for (const item of control.items ?? []) {
+        const selected = value === item;
+
+        const choice = button(
+          item,
+          () => onChange(item),
+          selected ? 'choice selected' : 'choice',
+          !enabled,
+        );
+
+        choice.setAttribute(
+          'aria-pressed',
+          String(selected),
+        );
+
+        content.appendChild(choice);
+      }
+      break;
+    }
+
+    case 'CheckBox': {
+      for (const answer of [true, false]) {
+        const selected = value === answer;
+
+        const choice = button(
+          answer ? 'Yes' : 'No',
+          () => onChange(answer),
+          selected ? 'choice selected' : 'choice',
+          !enabled,
+        );
+
+        choice.setAttribute(
+          'aria-pressed',
+          String(selected),
+        );
+
+        content.appendChild(choice);
+      }
+      break;
+    }
+  }
+
+  return content;
+}
+
 export function renderControl(
   root: HTMLElement,
   options: ScreenOptions,
@@ -80,90 +164,20 @@ export function renderControl(
     element('h2', control.label, 'question'),
   );
 
-  const content = element('div', '', 'content');
+  const content =
+    control.type === 'CommandButton' || control.type === 'Label'
+      ? element('div', '', 'content')
+      : renderInputContent(control, value, enabled, options.onChange);
 
-  switch (control.type) {
-    case 'TextBox': {
-      const input = element('input', '', 'text-input');
-
-      input.type = control.input === 'phone'
-        ? 'tel'
-        : 'text';
-
-      if (control.input === 'number') {
-        input.setAttribute('inputmode', 'decimal');
-      }
-
-      input.value = String(value);
-      input.disabled = !enabled;
-      input.required = Boolean(control.required);
-
-      input.setAttribute('aria-label', control.label);
-      input.setAttribute('autocomplete', 'off');
-
-      input.addEventListener('input', () => {
-        options.onChange(input.value);
-      });
-
-      content.appendChild(input);
-      break;
-    }
-
-    case 'ListBox': {
-      for (const item of control.items ?? []) {
-        const selected = value === item;
-
-        const choice = button(
-          item,
-          () => options.onChange(item),
-          selected ? 'choice selected' : 'choice',
-          !enabled,
-        );
-
-        choice.setAttribute(
-          'aria-pressed',
-          String(selected),
-        );
-
-        content.appendChild(choice);
-      }
-      break;
-    }
-
-    case 'CheckBox': {
-      for (const answer of [true, false]) {
-        const selected = value === answer;
-
-        const choice = button(
-          answer ? 'Yes' : 'No',
-          () => options.onChange(answer),
-          selected ? 'choice selected' : 'choice',
-          !enabled,
-        );
-
-        choice.setAttribute(
-          'aria-pressed',
-          String(selected),
-        );
-
-        content.appendChild(choice);
-      }
-      break;
-    }
-
-    case 'CommandButton':
-      content.appendChild(
-        button(
-          control.label,
-          options.onClick,
-          'primary',
-          !enabled,
-        ),
-      );
-      break;
-
-    case 'Label':
-      break;
+  if (control.type === 'CommandButton') {
+    content.appendChild(
+      button(
+        control.label,
+        options.onClick,
+        'primary',
+        !enabled,
+      ),
+    );
   }
 
   screen.appendChild(content);
@@ -244,4 +258,105 @@ export function renderError(
   banner.setAttribute('role', 'alert');
 
   root.appendChild(banner);
+}
+
+interface WebField {
+  control: Control;
+  value: Value;
+  enabled: boolean;
+}
+
+interface WebFormOptions {
+  title: string;
+  fields: WebField[];
+  submit: { control: Control; enabled: boolean } | null;
+  error: string;
+  message: string | null;
+  onChange: (control: Control, value: Value) => void;
+  onSubmit: () => void;
+  onDismissMessage: () => void;
+}
+
+// Web mode (/a/:appId): every field on one normal-size scrolling page with a
+// single Submit button, instead of the kiosk's one-question-per-screen wizard.
+export function renderWebForm(
+  root: HTMLElement,
+  options: WebFormOptions,
+): void {
+  root.textContent = '';
+
+  const page = element('section', '', 'screen web-page');
+
+  page.appendChild(
+    element('h1', options.title, 'form-title'),
+  );
+
+  if (options.message) {
+    const banner = element('div', '', 'web-message');
+    banner.setAttribute('role', 'alertdialog');
+    banner.setAttribute('aria-label', 'Form message');
+
+    banner.appendChild(element('p', options.message));
+    banner.appendChild(
+      button('OK', options.onDismissMessage, 'secondary'),
+    );
+
+    page.appendChild(banner);
+  }
+
+  if (options.error) {
+    const banner = element(
+      'p',
+      options.error,
+      'error-banner',
+    );
+    banner.setAttribute('role', 'alert');
+    page.appendChild(banner);
+  }
+
+  for (const field of options.fields) {
+    const { control, value, enabled } = field;
+    const row = element('div', '', 'web-field');
+
+    if (control.type === 'Label') {
+      row.appendChild(
+        element('p', control.label, 'web-label'),
+      );
+    } else {
+      row.appendChild(
+        element('label', control.label, 'web-field-label'),
+      );
+      row.appendChild(
+        renderInputContent(control, value, enabled, (next) =>
+          options.onChange(control, next),
+        ),
+      );
+    }
+
+    page.appendChild(row);
+  }
+
+  if (options.submit) {
+    page.appendChild(
+      button(
+        options.submit.control.label,
+        options.onSubmit,
+        'primary web-submit',
+        !options.submit.enabled,
+      ),
+    );
+  }
+
+  root.appendChild(page);
+}
+
+export function renderWebThankYou(root: HTMLElement): void {
+  root.textContent = '';
+
+  const screen = element('section', '', 'screen web-page web-thankyou');
+  screen.setAttribute('role', 'status');
+
+  screen.appendChild(element('h1', "Thanks, you're signed up"));
+
+  root.appendChild(screen);
 }

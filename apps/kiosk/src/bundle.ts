@@ -118,20 +118,27 @@ function validateForm(value: unknown): FormIR {
   return value as unknown as FormIR;
 }
 
+// /k/:appId (kiosk mode) and /a/:appId (web mode) serve the identical build --
+// the two apps/server static routes point at the same dist/ -- so appId
+// parsing is shared and only isWebMode() below tells the modes apart.
 export function getAppId(): string | null {
   const match = window.location.pathname.match(
-    /^\/k\/([a-zA-Z0-9-]+)\/?$/,
+    /^\/[ka]\/([a-zA-Z0-9-]+)\/?$/,
   );
 
   if (match) {
     return match[1];
   }
 
-  if (window.location.pathname.indexOf('/k/') === 0) {
+  if (/^\/[ka]\//.test(window.location.pathname)) {
     throw new Error('Invalid kiosk application URL.');
   }
 
   return null;
+}
+
+export function isWebMode(): boolean {
+  return window.location.pathname.startsWith('/a/');
 }
 
 export function verifyBundle(

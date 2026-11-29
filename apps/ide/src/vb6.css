@@ -159,6 +159,12 @@ body {
   flex-direction: column;
 }
 
+/* Toolbox/form designer/Properties fill the full height of the workspace;
+   the F5 preview window and dialogs below stay sized to their content. */
+.vb-mdi > .vb-window {
+  height: 100%;
+}
+
 .vb-window-body {
   flex: 1;
   padding: 6px;
@@ -196,14 +202,21 @@ body {
 /* ---- form canvas ---- */
 
 .vb-form-window {
-  width: 496px;
-  flex: none;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The canvas fills the whole window body edge to edge -- its top-left
+   corner is still the layout coordinate system's origin, it just grows
+   with the window instead of staying a fixed 480x360 box. */
+.vb-form-window .vb-window-body {
+  display: flex;
+  padding: 0;
 }
 
 .vb-canvas {
   position: relative;
-  width: 480px;
-  height: 360px;
+  flex: 1;
   background-color: #c0c0c0;
   background-image: radial-gradient(#808080 1px, transparent 1px);
   background-size: 8px 8px;

@@ -46,6 +46,42 @@ describe('POST /api/apps', () => {
   });
 });
 
+describe('PUT /api/apps/:appId', () => {
+  it('404s for an unknown appId', async () => {
+    const res = await request(app).put('/api/apps/does-not-exist').send(validForm);
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBeTypeOf('string');
+  });
+
+  it('rejects an invalid FormIR', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const res = await request(app).put(`/api/apps/${created.body.appId}`).send({ version: 1, form: { name: 'x' } });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBeTypeOf('string');
+  });
+
+  it('replaces the stored form and keeps existing submissions, returning the same appId', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const appId = created.body.appId as string;
+
+    await request(app)
+      .post(`/api/apps/${appId}/submissions`)
+      .send({ channel: 'web', data: { txtName: 'Ana', txtHouseholdSize: '3' } });
+
+    const updatedForm: FormIR = { ...validForm, form: { ...validForm.form, caption: 'Food Bank Sign-Up v2' } };
+    const res = await request(app).put(`/api/apps/${appId}`).send(updatedForm);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ appId, kioskUrl: `http://localhost:8787/k/${appId}`, phoneNumber: null });
+
+    const bundle = await request(app).get(`/b/${appId}`);
+    expect(bundle.body.form.form.caption).toBe('Food Bank Sign-Up v2');
+
+    const list = await request(app).get(`/api/apps/${appId}/submissions`);
+    expect(list.body).toHaveLength(1);
+  });
+});
+
 describe('GET /b/:appId', () => {
   it('404s for an unknown appId', async () => {
     const res = await request(app).get('/b/does-not-exist');

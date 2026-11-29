@@ -89,6 +89,7 @@ On the first failure it returns `{type:'msgbox', text: ...}` and does **not** su
 | Method | Path | Does |
 |---|---|---|
 | POST | `/api/apps` | `FormIR` in → signs + stores → `{ appId, kioskUrl, phoneNumber }` |
+| PUT | `/api/apps/:appId` | `FormIR` in → validates, replaces the stored form (keeps existing submissions) → `{ appId, kioskUrl, phoneNumber }`; `404 { error }` if unknown. Lets a re-Make of an already-made form keep its one `appId` across web/phone/kiosk instead of forking into three. |
 | GET | `/b/:appId` | Signed bundle (web + kiosk) |
 | POST | `/voice/:appId` | Phone webhook; verifies carrier signature; one runtime step → what to say next |
 | POST | `/api/apps/:appId/submissions` | Store a submission tagged `web` / `phone` / `kiosk` |

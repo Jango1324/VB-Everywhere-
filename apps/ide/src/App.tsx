@@ -9,9 +9,29 @@ import PreviewWindow from './components/PreviewWindow';
 import CompilingDialog from './components/CompilingDialog';
 import MakeErrorDialog from './components/MakeErrorDialog';
 import MakeResultDialog, { type MakeKind } from './components/MakeResultDialog';
-import { StoreProvider, useStore } from './store';
+import { StoreProvider, useStore, emptyForm } from './store';
 import { foodbankFixture, withoutCode } from './fixtures';
 import { makeApp, type MakeAppResult } from './server';
+
+const APP_ID_STORAGE_PREFIX = 'vbe:appId:';
+
+// Keyed by form name so re-opening the same form restores the appId its
+// web/phone/kiosk were made under, instead of forking a new one.
+function loadAppId(formName: string): string | null {
+  try {
+    return localStorage.getItem(`${APP_ID_STORAGE_PREFIX}${formName}`);
+  } catch {
+    return null;
+  }
+}
+
+function saveAppId(formName: string, appId: string): void {
+  try {
+    localStorage.setItem(`${APP_ID_STORAGE_PREFIX}${formName}`, appId);
+  } catch {
+    // storage unavailable (e.g. private browsing) -- appId still lives in IDE state this session
+  }
+}
 
 type MakeState =
   | { step: 'idle' }
@@ -24,7 +44,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function Shell() {
-  const { ir, selectedId, dispatch } = useStore();
+  const { ir, selectedId, appId, dispatch } = useStore();
   const [running, setRunning] = useState(false);
   const [runKey, setRunKey] = useState(0);
   const [make, setMake] = useState<MakeState>({ step: 'idle' });
@@ -47,8 +67,12 @@ function Shell() {
       }
     }
     setMake({ step: 'compiling', label });
-    makeApp(ir)
-      .then((result) => setMake({ step: 'result', kind, result }))
+    makeApp(ir, appId ?? undefined)
+      .then((result) => {
+        saveAppId(ir.form.name, result.appId);
+        dispatch({ type: 'setAppId', appId: result.appId });
+        setMake({ step: 'result', kind, result });
+      })
       .catch((err) =>
         setMake({ step: 'error', title: 'Server Error', lines: [err instanceof Error ? err.message : String(err)] }),
       );
@@ -71,8 +95,18 @@ function Shell() {
     {
       label: 'File',
       items: [
-        { label: 'Open...', onSelect: () => dispatch({ type: 'setIr', ir: foodbankFixture }) },
-        { label: 'Open (no code)...', onSelect: () => dispatch({ type: 'setIr', ir: withoutCode(foodbankFixture) }) },
+        { label: 'New', onSelect: () => dispatch({ type: 'setIr', ir: emptyForm(), appId: null }) },
+        {
+          label: 'Open...',
+          onSelect: () => dispatch({ type: 'setIr', ir: foodbankFixture, appId: loadAppId(foodbankFixture.form.name) }),
+        },
+        {
+          label: 'Open (no code)...',
+          onSelect: () => {
+            const ir = withoutCode(foodbankFixture);
+            dispatch({ type: 'setIr', ir, appId: loadAppId(ir.form.name) });
+          },
+        },
       ],
     },
     { label: 'Run', items: [{ label: 'Start  F5', onSelect: startRun }] },

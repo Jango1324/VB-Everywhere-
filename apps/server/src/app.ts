@@ -55,20 +55,28 @@ export function createApp(db: Db) {
   }
 
   function getCallRow(callSid: string): CallRow | undefined {
-    return db.prepare('SELECT callSid, appId, saved, controlIndex, noInputCount FROM calls WHERE callSid = ?').get(callSid) as
-      | CallRow
-      | undefined;
+    return db
+      .prepare('SELECT callSid, appId, saved, controlIndex, noInputCount, reasking FROM calls WHERE callSid = ?')
+      .get(callSid) as CallRow | undefined;
   }
 
   function upsertCallRow(row: CallRow): void {
     db.prepare(
-      `INSERT INTO calls (callSid, appId, saved, controlIndex, noInputCount) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(callSid) DO UPDATE SET saved = excluded.saved, controlIndex = excluded.controlIndex, noInputCount = excluded.noInputCount`,
-    ).run(row.callSid, row.appId, row.saved, row.controlIndex, row.noInputCount);
+      `INSERT INTO calls (callSid, appId, saved, controlIndex, noInputCount, reasking) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(callSid) DO UPDATE SET saved = excluded.saved, controlIndex = excluded.controlIndex, noInputCount = excluded.noInputCount, reasking = excluded.reasking`,
+    ).run(row.callSid, row.appId, row.saved, row.controlIndex, row.noInputCount, row.reasking);
   }
 
   function deleteCallRow(callSid: string): void {
     db.prepare('DELETE FROM calls WHERE callSid = ?').run(callSid);
+  }
+
+  // Shared by POST (new app) and PUT (update) so the response shape can
+  // never drift between "make" and "re-make" of the same form.
+  function makeResult(appId: string) {
+    const kioskUrl = `${process.env.PUBLIC_BASE_URL ?? 'http://localhost:8787'}/k/${appId}`;
+    const phoneNumber = process.env.PHONE_NUMBER ?? null;
+    return { appId, kioskUrl, phoneNumber };
   }
 
   app.post('/api/apps', (req, res) => {
@@ -79,9 +87,22 @@ export function createApp(db: Db) {
     const appId = randomUUID();
     db.prepare('INSERT INTO apps (id, ir, createdAt) VALUES (?, ?, ?)').run(appId, JSON.stringify(ir), new Date().toISOString());
 
-    const kioskUrl = `${process.env.PUBLIC_BASE_URL ?? 'http://localhost:8787'}/k/${appId}`;
-    const phoneNumber = process.env.PHONE_NUMBER ?? null;
-    res.status(201).json({ appId, kioskUrl, phoneNumber });
+    res.status(201).json(makeResult(appId));
+  });
+
+  // Re-Make of an already-made form: same appId, so web/phone/kiosk and the
+  // dashboard stay on the one app instead of forking into three (docs/CONTRACTS.md 5).
+  app.put('/api/apps/:appId', (req, res) => {
+    const row = getAppRow(req.params.appId);
+    if (!row) return res.status(404).json({ error: 'app not found' });
+
+    const result = validateFormIR(req.body);
+    if (!result.valid) return res.status(400).json({ error: result.error });
+
+    const ir = req.body as FormIR;
+    db.prepare('UPDATE apps SET ir = ? WHERE id = ?').run(JSON.stringify(ir), req.params.appId);
+
+    res.json(makeResult(req.params.appId));
   });
 
   app.get('/b/:appId', (req, res) => {

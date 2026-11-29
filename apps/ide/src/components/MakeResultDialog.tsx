@@ -108,6 +108,8 @@ export default function MakeResultDialog({
             </>
           )}
 
+          <p className="vb-make-appid">App ID: {result.appId}</p>
+
           <div className="vb-dialog-buttons">
             <button type="button" className="vb-raised" autoFocus onClick={onOk}>
               OK

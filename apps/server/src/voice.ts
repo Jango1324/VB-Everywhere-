@@ -22,6 +22,10 @@ export interface CallRow {
   saved: string;
   controlIndex: number;
   noInputCount: number;
+  // 1 while controlIndex points at a field the submit check flagged (not the
+  // normal forward sequence) -- a clean answer should go straight back to
+  // submit instead of resuming the question order (docs/CONTRACTS.md 4.1).
+  reasking: number;
 }
 
 export interface VoiceResult {
@@ -52,13 +56,20 @@ function hangupWith(text: string): string {
   return `<Response>${say(text)}<Hangup/></Response>`;
 }
 
+// Avoids "Need home delivery?." when a label already ends its own sentence.
+function withEndPunctuation(label: string): string {
+  const trimmed = label.trim();
+  return /[.?!]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
 function questionPrompt(c: Control): string {
+  const label = withEndPunctuation(c.label);
   if (c.type === 'ListBox') {
     const options = (c.items ?? []).map((item, i) => `Press ${i + 1} for ${item}`).join('. ');
-    return `${c.label}. ${options}.`;
+    return `${label} ${options}.`;
   }
-  if (c.type === 'CheckBox') return `${c.label}. Press 1 for yes, 2 for no.`;
-  if (c.input === 'number' || c.input === 'phone') return `${c.label}. Then press pound.`;
+  if (c.type === 'CheckBox') return `${label} Press 1 for yes, 2 for no.`;
+  if (c.input === 'number' || c.input === 'phone') return `${label} Then press pound.`;
   return c.label; // free text -> speech
 }
 
@@ -156,7 +167,7 @@ function finishSubmit(callSid: string, appId: string, ir: FormIR, session: Retur
   const prefix = msgbox && msgbox.type === 'msgbox' ? `${msgbox.text} ` : '';
   return {
     twiml: gatherFor(appId, target, `${prefix}${questionPrompt(target)}`),
-    row: { callSid, appId, saved: session.save(), controlIndex: idx, noInputCount: 0 },
+    row: { callSid, appId, saved: session.save(), controlIndex: idx, noInputCount: 0, reasking: 1 },
   };
 }
 
@@ -176,8 +187,8 @@ export function handleVoice(appId: string, ir: FormIR, params: TwilioParams, exi
     if (inputs.length === 0) return finishSubmit(callSid, appId, ir, session);
 
     return {
-      twiml: gatherFor(appId, inputs[0], `${greetingPrefix}${ir.form.caption}. ${questionPrompt(inputs[0])}`),
-      row: { callSid, appId, saved: session.save(), controlIndex: 0, noInputCount: 0 },
+      twiml: gatherFor(appId, inputs[0], `${greetingPrefix}${withEndPunctuation(ir.form.caption)} ${questionPrompt(inputs[0])}`),
+      row: { callSid, appId, saved: session.save(), controlIndex: 0, noInputCount: 0, reasking: 0 },
     };
   }
 
@@ -219,15 +230,20 @@ export function handleVoice(appId: string, ir: FormIR, params: TwilioParams, exi
     const target = inputs[idx];
     return {
       twiml: gatherFor(appId, target, `${msgbox.text} ${questionPrompt(target)}`),
-      row: { ...existing, saved: session.save(), controlIndex: idx, noInputCount: 0 },
+      row: { ...existing, saved: session.save(), controlIndex: idx, noInputCount: 0, reasking: 1 },
     };
   }
+
+  // Already past every field once (this answer was fixing one the submit
+  // check flagged) -- go straight back to submit instead of re-walking the
+  // fields that follow it, which were answered already.
+  if (existing.reasking) return finishSubmit(callSid, appId, ir, session);
 
   const nextIndex = existing.controlIndex + 1;
   if (nextIndex < inputs.length) {
     return {
       twiml: gatherFor(appId, inputs[nextIndex], questionPrompt(inputs[nextIndex])),
-      row: { ...existing, saved: session.save(), controlIndex: nextIndex, noInputCount: 0 },
+      row: { ...existing, saved: session.save(), controlIndex: nextIndex, noInputCount: 0, reasking: 0 },
     };
   }
 

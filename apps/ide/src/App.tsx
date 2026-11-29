@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import './vb6.css';
 import MenuBar, { type Menu } from './components/MenuBar';
 import Toolbox from './components/Toolbox';
 import FormWindow from './components/FormWindow';
 import PropertiesPanel from './components/PropertiesPanel';
+import PreviewWindow from './components/PreviewWindow';
 import { StoreProvider, useStore } from './store';
 import { foodbankFixture, withoutCode } from './fixtures';
 
@@ -12,17 +13,27 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function Shell() {
-  const { selectedId, dispatch } = useStore();
+  const { ir, selectedId, dispatch } = useStore();
+  const [running, setRunning] = useState(false);
+  const [runKey, setRunKey] = useState(0);
+
+  function startRun() {
+    setRunKey((k) => k + 1);
+    setRunning(true);
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !isEditableTarget(e.target)) {
+      if (e.key === 'F5') {
+        e.preventDefault();
+        startRun();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !running && !isEditableTarget(e.target)) {
         dispatch({ type: 'delete', id: selectedId });
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId, dispatch]);
+  }, [selectedId, dispatch, running]);
 
   const menus: Menu[] = [
     {
@@ -32,7 +43,7 @@ function Shell() {
         { label: 'Open (no code)...', onSelect: () => dispatch({ type: 'setIr', ir: withoutCode(foodbankFixture) }) },
       ],
     },
-    { label: 'Run', items: [{ label: 'Start  F5', disabled: true }] },
+    { label: 'Run', items: [{ label: 'Start  F5', onSelect: startRun }] },
     {
       label: 'Make',
       items: [
@@ -53,6 +64,7 @@ function Shell() {
         <FormWindow />
         <PropertiesPanel />
       </div>
+      {running && <PreviewWindow key={runKey} ir={ir} onClose={() => setRunning(false)} />}
     </div>
   );
 }

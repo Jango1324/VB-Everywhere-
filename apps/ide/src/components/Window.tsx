@@ -5,10 +5,12 @@ import type { ReactNode } from 'react';
 export default function Window({
   title,
   className,
+  onClose,
   children,
 }: {
   title: string;
   className?: string;
+  onClose?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -18,7 +20,9 @@ export default function Window({
         <span className="vb-titlebar-buttons">
           <span className="vb-raised">_</span>
           <span className="vb-raised">□</span>
-          <span className="vb-raised">×</span>
+          <span className="vb-raised" style={onClose ? { cursor: 'pointer' } : undefined} onClick={onClose}>
+            ×
+          </span>
         </span>
       </div>
       <div className="vb-window-body">{children}</div>

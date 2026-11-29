@@ -3,7 +3,10 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // @vbe/runtime-ref's own sources import with explicit .ts extensions;
+    // needed to type-check across that package boundary (paired with noEmit above).
+    "allowImportingTsExtensions": true
   },
   "include": ["src"]
 }

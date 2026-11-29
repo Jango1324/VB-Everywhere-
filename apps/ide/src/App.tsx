@@ -14,9 +14,11 @@ import { foodbankFixture, withoutCode } from './fixtures';
 import { makeApp, type MakeAppResult } from './server';
 
 const APP_ID_STORAGE_PREFIX = 'vbe:appId:';
+const OWNER_KEY_STORAGE_PREFIX = 'vbe:ownerKey:';
 
-// Keyed by form name so re-opening the same form restores the appId its
-// web/phone/kiosk were made under, instead of forking a new one.
+// Keyed by form name so re-opening the same form restores the appId (and its
+// owner key, docs/CONTRACTS.md 5.1) its web/phone/kiosk were made under,
+// instead of forking a new one / losing dashboard access.
 function loadAppId(formName: string): string | null {
   try {
     return localStorage.getItem(`${APP_ID_STORAGE_PREFIX}${formName}`);
@@ -25,18 +27,27 @@ function loadAppId(formName: string): string | null {
   }
 }
 
-function saveAppId(formName: string, appId: string): void {
+function loadOwnerKey(formName: string): string | null {
+  try {
+    return localStorage.getItem(`${OWNER_KEY_STORAGE_PREFIX}${formName}`);
+  } catch {
+    return null;
+  }
+}
+
+function saveMakeIds(formName: string, appId: string, ownerKey: string | null): void {
   try {
     localStorage.setItem(`${APP_ID_STORAGE_PREFIX}${formName}`, appId);
+    if (ownerKey) localStorage.setItem(`${OWNER_KEY_STORAGE_PREFIX}${formName}`, ownerKey);
   } catch {
-    // storage unavailable (e.g. private browsing) -- appId still lives in IDE state this session
+    // storage unavailable (e.g. private browsing) -- appId/ownerKey still live in IDE state this session
   }
 }
 
 type MakeState =
   | { step: 'idle' }
   | { step: 'compiling'; label: string }
-  | { step: 'result'; kind: MakeKind; result: MakeAppResult }
+  | { step: 'result'; kind: MakeKind; result: MakeAppResult; ownerKey: string | null }
   | { step: 'error'; title: string; lines: string[] };
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -44,7 +55,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function Shell() {
-  const { ir, selectedId, appId, dispatch } = useStore();
+  const { ir, selectedId, appId, ownerKey, dispatch } = useStore();
   const [running, setRunning] = useState(false);
   const [runKey, setRunKey] = useState(0);
   const [make, setMake] = useState<MakeState>({ step: 'idle' });
@@ -67,11 +78,12 @@ function Shell() {
       }
     }
     setMake({ step: 'compiling', label });
-    makeApp(ir, appId ?? undefined)
+    makeApp(ir, appId ?? undefined, ownerKey)
       .then((result) => {
-        saveAppId(ir.form.name, result.appId);
-        dispatch({ type: 'setAppId', appId: result.appId });
-        setMake({ step: 'result', kind, result });
+        const effectiveOwnerKey = result.ownerKey ?? ownerKey;
+        saveMakeIds(ir.form.name, result.appId, effectiveOwnerKey);
+        dispatch({ type: 'setAppId', appId: result.appId, ownerKey: effectiveOwnerKey });
+        setMake({ step: 'result', kind, result, ownerKey: effectiveOwnerKey });
       })
       .catch((err) =>
         setMake({ step: 'error', title: 'Server Error', lines: [err instanceof Error ? err.message : String(err)] }),
@@ -95,16 +107,22 @@ function Shell() {
     {
       label: 'File',
       items: [
-        { label: 'New', onSelect: () => dispatch({ type: 'setIr', ir: emptyForm(), appId: null }) },
+        { label: 'New', onSelect: () => dispatch({ type: 'setIr', ir: emptyForm(), appId: null, ownerKey: null }) },
         {
           label: 'Open...',
-          onSelect: () => dispatch({ type: 'setIr', ir: foodbankFixture, appId: loadAppId(foodbankFixture.form.name) }),
+          onSelect: () =>
+            dispatch({
+              type: 'setIr',
+              ir: foodbankFixture,
+              appId: loadAppId(foodbankFixture.form.name),
+              ownerKey: loadOwnerKey(foodbankFixture.form.name),
+            }),
         },
         {
           label: 'Open (no code)...',
           onSelect: () => {
             const ir = withoutCode(foodbankFixture);
-            dispatch({ type: 'setIr', ir, appId: loadAppId(ir.form.name) });
+            dispatch({ type: 'setIr', ir, appId: loadAppId(ir.form.name), ownerKey: loadOwnerKey(ir.form.name) });
           },
         },
       ],
@@ -134,7 +152,7 @@ function Shell() {
 
       {make.step === 'compiling' && <CompilingDialog label={make.label} />}
       {make.step === 'result' && (
-        <MakeResultDialog kind={make.kind} result={make.result} onOk={() => setMake({ step: 'idle' })} />
+        <MakeResultDialog kind={make.kind} result={make.result} ownerKey={make.ownerKey} onOk={() => setMake({ step: 'idle' })} />
       )}
       {make.step === 'error' && (
         <MakeErrorDialog title={make.title} lines={make.lines} onOk={() => setMake({ step: 'idle' })} />

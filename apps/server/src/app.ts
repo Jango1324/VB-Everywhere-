@@ -9,12 +9,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FormIR, Value } from '@vbe/ir';
 import type { Db } from './db.ts';
+import { generateOwnerKey, hashOwnerKey, ownerKeyFromRequest, ownerKeyMatches } from './ownerKey.ts';
+import { createRateLimiter } from './rateLimit.ts';
+import { securityHeaders } from './securityHeaders.ts';
 import { validateFormIR } from './schema.ts';
 import { signBundle } from './signing.ts';
 import { validateSubmission, encodeForStorage, decodeFromStorage } from './submission.ts';
 import { publishSubmission, subscribeSubmissions, type SubmissionPayload } from './sse.ts';
 import { verifyTwilioSignature } from './twilioAuth.ts';
 import { handleVoice, type CallRow, type TwilioParams } from './voice.ts';
+
+const BODY_LIMIT = '32kb';
 
 type Channel = SubmissionPayload['channel'];
 const CHANNELS: Channel[] = ['web', 'phone', 'kiosk'];
@@ -23,6 +28,7 @@ interface AppRow {
   id: string;
   ir: string;
   createdAt: string;
+  ownerKeyHash: string | null;
 }
 
 interface SubmissionRow {
@@ -34,11 +40,29 @@ interface SubmissionRow {
 
 export function createApp(db: Db) {
   const app = express();
+  // Behind ngrok/any reverse proxy, every request's socket peer is the proxy
+  // itself (loopback) -- without this, req.ip is 127.0.0.1 for every caller,
+  // so the per-IP rate limits below would be shared by the whole internet.
+  // 'loopback' only trusts X-Forwarded-For from a loopback hop, so it can't
+  // be spoofed by a client connecting from outside the machine.
+  app.set('trust proxy', 'loopback');
+  app.use(securityHeaders);
   app.use(cors());
-  app.use(express.json());
+  app.use(express.json({ limit: BODY_LIMIT }));
+
+  const createAppLimiter = createRateLimiter({ windowMs: 60_000, max: 10, message: 'too many apps created, try again in a minute' });
+  const submissionLimiter = createRateLimiter({ windowMs: 60_000, max: 30, message: 'too many submissions, try again in a minute' });
 
   function getAppRow(appId: string): AppRow | undefined {
-    return db.prepare('SELECT id, ir, createdAt FROM apps WHERE id = ?').get(appId) as AppRow | undefined;
+    return db.prepare('SELECT id, ir, createdAt, ownerKeyHash FROM apps WHERE id = ?').get(appId) as AppRow | undefined;
+  }
+
+  // Shared by PUT/GET submissions/GET stream (docs/CONTRACTS.md 5) so an
+  // unauthorised caller gets the same 401 wording everywhere.
+  function requireOwnerKey(req: Request, res: Response, row: AppRow): boolean {
+    if (ownerKeyMatches(ownerKeyFromRequest(req), row.ownerKeyHash)) return true;
+    res.status(401).json({ error: 'owner key required' });
+    return false;
   }
 
   // Shared by POST /api/apps/:appId/submissions and POST /voice/:appId so the
@@ -84,30 +108,46 @@ export function createApp(db: Db) {
     return { appId, kioskUrl, webUrl, phoneNumber };
   }
 
-  app.post('/api/apps', (req, res) => {
+  app.post('/api/apps', createAppLimiter, (req, res) => {
     const result = validateFormIR(req.body);
     if (!result.valid) return res.status(400).json({ error: result.error });
 
     const ir = req.body as FormIR;
     const appId = randomUUID();
-    db.prepare('INSERT INTO apps (id, ir, createdAt) VALUES (?, ?, ?)').run(appId, JSON.stringify(ir), new Date().toISOString());
+    const ownerKey = generateOwnerKey();
+    db.prepare('INSERT INTO apps (id, ir, createdAt, ownerKeyHash) VALUES (?, ?, ?, ?)').run(
+      appId,
+      JSON.stringify(ir),
+      new Date().toISOString(),
+      hashOwnerKey(ownerKey),
+    );
 
-    res.status(201).json(makeResult(appId));
+    res.status(201).json({ ...makeResult(appId), ownerKey });
   });
 
   // Re-Make of an already-made form: same appId, so web/phone/kiosk and the
   // dashboard stay on the one app instead of forking into three (docs/CONTRACTS.md 5).
+  // An app made before owner keys existed has no ownerKeyHash yet -- the
+  // first PUT claims it: no key required, and the new key is returned once.
   app.put('/api/apps/:appId', (req, res) => {
     const row = getAppRow(req.params.appId);
     if (!row) return res.status(404).json({ error: 'app not found' });
+
+    const claiming = !row.ownerKeyHash;
+    if (!claiming && !requireOwnerKey(req, res, row)) return;
 
     const result = validateFormIR(req.body);
     if (!result.valid) return res.status(400).json({ error: result.error });
 
     const ir = req.body as FormIR;
-    db.prepare('UPDATE apps SET ir = ? WHERE id = ?').run(JSON.stringify(ir), req.params.appId);
+    const newOwnerKey = claiming ? generateOwnerKey() : null;
+    if (claiming) {
+      db.prepare('UPDATE apps SET ir = ?, ownerKeyHash = ? WHERE id = ?').run(JSON.stringify(ir), hashOwnerKey(newOwnerKey!), req.params.appId);
+    } else {
+      db.prepare('UPDATE apps SET ir = ? WHERE id = ?').run(JSON.stringify(ir), req.params.appId);
+    }
 
-    res.json(makeResult(req.params.appId));
+    res.json(newOwnerKey ? { ...makeResult(req.params.appId), ownerKey: newOwnerKey } : makeResult(req.params.appId));
   });
 
   app.get('/b/:appId', (req, res) => {
@@ -118,7 +158,7 @@ export function createApp(db: Db) {
     res.json({ form: JSON.parse(row.ir), signature, publicKey });
   });
 
-  app.post('/api/apps/:appId/submissions', (req, res) => {
+  app.post('/api/apps/:appId/submissions', submissionLimiter, (req, res) => {
     const row = getAppRow(req.params.appId);
     if (!row) return res.status(404).json({ error: 'app not found' });
 
@@ -138,7 +178,7 @@ export function createApp(db: Db) {
     res.status(201).json(submission);
   });
 
-  app.post('/voice/:appId', express.urlencoded({ extended: false }), (req, res) => {
+  app.post('/voice/:appId', express.urlencoded({ extended: false, limit: BODY_LIMIT }), (req, res) => {
     if (!verifyTwilioSignature(req)) return res.status(403).send('Forbidden');
 
     const row = getAppRow(req.params.appId);
@@ -162,6 +202,7 @@ export function createApp(db: Db) {
   app.get('/api/apps/:appId/submissions', (req, res) => {
     const row = getAppRow(req.params.appId);
     if (!row) return res.status(404).json({ error: 'app not found' });
+    if (!requireOwnerKey(req, res, row)) return;
 
     const ir = JSON.parse(row.ir) as FormIR;
     const rows = db
@@ -181,6 +222,7 @@ export function createApp(db: Db) {
   app.get('/api/apps/:appId/stream', (req, res) => {
     const row = getAppRow(req.params.appId);
     if (!row) return res.status(404).json({ error: 'app not found' });
+    if (!requireOwnerKey(req, res, row)) return;
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -220,9 +262,12 @@ export function createApp(db: Db) {
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const parseError = err as { type?: string } | undefined;
-    if (parseError?.type === 'entity.parse.failed') {
+    const bodyError = err as { type?: string; status?: number } | undefined;
+    if (bodyError?.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'invalid JSON body' });
+    }
+    if (bodyError?.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'request body too large' });
     }
     console.error(err);
     res.status(500).json({ error: 'internal server error' });

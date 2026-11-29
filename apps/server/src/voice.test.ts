@@ -20,6 +20,7 @@ const foodbank: FormIR = {
 let db: Db;
 let app: ReturnType<typeof createApp>;
 let appId: string;
+let ownerKey: string;
 
 beforeEach(async () => {
   process.env.PHONE_SKIP_SIGNATURE = '1';
@@ -27,6 +28,7 @@ beforeEach(async () => {
   app = createApp(db);
   const res = await request(app).post('/api/apps').send(foodbank);
   appId = res.body.appId as string;
+  ownerKey = res.body.ownerKey as string;
 });
 
 afterEach(() => {
@@ -69,7 +71,7 @@ describe('POST /voice/:appId', () => {
     expect(res.text).toContain("you're signed up");
     expect(res.text).toContain('<Hangup/>');
 
-    const list = await request(app).get(`/api/apps/${appId}/submissions`);
+    const list = await request(app).get(`/api/apps/${appId}/submissions`).set('X-Owner-Key', ownerKey);
     expect(list.body).toHaveLength(1);
     expect(list.body[0].channel).toBe('phone');
     expect(list.body[0].data).toEqual({ txtName: 'Ana', txtHouseholdSize: '3', lstPickupDay: 'Wed' });
@@ -168,7 +170,7 @@ describe('POST /voice/:appId', () => {
     expect(res.text).toContain('<Hangup/>');
     expect(res.text).not.toContain('Pickup day');
 
-    const list = await request(app).get(`/api/apps/${appId}/submissions`);
+    const list = await request(app).get(`/api/apps/${appId}/submissions`).set('X-Owner-Key', ownerKey);
     expect(list.body).toHaveLength(1);
     expect(list.body[0].data).toEqual({ txtName: 'Ana', txtHouseholdSize: '5', lstPickupDay: 'Wed' });
   });

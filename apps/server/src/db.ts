@@ -15,7 +15,8 @@ export function createDb(path?: string): Db {
     CREATE TABLE IF NOT EXISTS apps (
       id TEXT PRIMARY KEY,
       ir TEXT NOT NULL,
-      createdAt TEXT NOT NULL
+      createdAt TEXT NOT NULL,
+      ownerKeyHash TEXT
     );
     CREATE TABLE IF NOT EXISTS submissions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,6 +48,11 @@ export function createDb(path?: string): Db {
   }
   try {
     db.exec('ALTER TABLE calls ADD COLUMN pendingValue TEXT');
+  } catch {
+    // already has the column
+  }
+  try {
+    db.exec('ALTER TABLE apps ADD COLUMN ownerKeyHash TEXT');
   } catch {
     // already has the column
   }

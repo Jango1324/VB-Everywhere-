@@ -9,6 +9,8 @@ import type { Control, FormIR, Value } from '@vbe/ir';
 import { createSession, restoreSession, isNumericString } from '@vbe/runtime-ref';
 
 const GATHER_TIMEOUT = 5;
+const SPEECH_TIMEOUT = 3; // seconds of silence before Twilio finalizes a speech result
+const SPEECH_GATHER_TIMEOUT = 6; // no-input timeout for speech fields specifically
 
 export interface TwilioParams {
   CallSid: string;
@@ -26,6 +28,11 @@ export interface CallRow {
   // normal forward sequence) -- a clean answer should go straight back to
   // submit instead of resuming the question order (docs/CONTRACTS.md 4.1).
   reasking: number;
+  // 1 while waiting on the "press 1 if that's right, or 2 to say it again"
+  // readback of a speech answer -- names get cut off/mistranscribed often
+  // enough that we confirm before it ever reaches the runtime.
+  confirming: number;
+  pendingValue: string | null;
 }
 
 export interface VoiceResult {
@@ -80,10 +87,14 @@ function isDtmf(c: Control): boolean {
 function gatherFor(appId: string, c: Control, prompt: string): string {
   const action = `/voice/${appId}`;
   if (!isDtmf(c)) {
-    // free text -> speech, but still accept "*" by dtmf to repeat the question
+    // free text -> speech, but still accept "*" by dtmf to repeat the question.
+    // speechTimeout (not "auto") + the explicit model/enhanced/language tuning
+    // stop Twilio from cutting a name off mid-word; actionOnEmptyResult means a
+    // true no-input still reaches us, which re-asks once (below) before hangup.
     return (
       `<Response><Gather input="speech dtmf" action="${action}" method="POST" ` +
-      `speechTimeout="auto" timeout="${GATHER_TIMEOUT}" actionOnEmptyResult="true">${say(prompt)}</Gather></Response>`
+      `speechTimeout="${SPEECH_TIMEOUT}" timeout="${SPEECH_GATHER_TIMEOUT}" speechModel="phone_call" ` +
+      `enhanced="true" language="en-CA" actionOnEmptyResult="true">${say(prompt)}</Gather></Response>`
     );
   }
   const numDigits = c.type === 'TextBox' ? '' : ' numDigits="1"';
@@ -91,6 +102,20 @@ function gatherFor(appId: string, c: Control, prompt: string): string {
   return (
     `<Response><Gather input="dtmf" action="${action}" method="POST" ` +
     `timeout="${GATHER_TIMEOUT}"${finishOnKey}${numDigits} actionOnEmptyResult="true">${say(prompt)}</Gather></Response>`
+  );
+}
+
+function confirmPrompt(value: string): string {
+  return `I heard ${value}. Press 1 if that's right, or 2 to say it again.`;
+}
+
+// The readback itself is a plain yes/no digit press, never speech.
+function confirmGatherFor(appId: string, pendingValue: string, prefix = ''): string {
+  const action = `/voice/${appId}`;
+  return (
+    `<Response><Gather input="dtmf" action="${action}" method="POST" ` +
+    `timeout="${GATHER_TIMEOUT}" numDigits="1" finishOnKey="" actionOnEmptyResult="true">` +
+    `${say(`${prefix}${confirmPrompt(pendingValue)}`)}</Gather></Response>`
   );
 }
 
@@ -167,8 +192,55 @@ function finishSubmit(callSid: string, appId: string, ir: FormIR, session: Retur
   const prefix = msgbox && msgbox.type === 'msgbox' ? `${msgbox.text} ` : '';
   return {
     twiml: gatherFor(appId, target, `${prefix}${questionPrompt(target)}`),
-    row: { callSid, appId, saved: session.save(), controlIndex: idx, noInputCount: 0, reasking: 1 },
+    row: { callSid, appId, saved: session.save(), controlIndex: idx, noInputCount: 0, reasking: 1, confirming: 0, pendingValue: null },
   };
+}
+
+// Applies a confirmed answer to `waiting` and advances the call -- shared by
+// the normal dtmf-answer path and the "press 1" branch after a speech readback.
+function applyAnswer(
+  callSid: string,
+  appId: string,
+  ir: FormIR,
+  session: ReturnType<typeof createSession>,
+  inputs: Control[],
+  existing: CallRow,
+  waiting: Control,
+  value: Value,
+): VoiceResult {
+  const effects = session.dispatch({ type: 'change', id: waiting.id, value });
+  const error = effects.find((e) => e.type === 'error');
+  if (error) {
+    return {
+      twiml: gatherFor(appId, waiting, `Sorry, that wasn't a valid answer. ${questionPrompt(waiting)}`),
+      row: { ...existing, saved: session.save(), noInputCount: 0, confirming: 0, pendingValue: null },
+    };
+  }
+
+  const msgbox = effects.find((e) => e.type === 'msgbox');
+  if (msgbox && msgbox.type === 'msgbox') {
+    const idx = firstFailingIndex(inputs, session.state());
+    const target = inputs[idx];
+    return {
+      twiml: gatherFor(appId, target, `${msgbox.text} ${questionPrompt(target)}`),
+      row: { ...existing, saved: session.save(), controlIndex: idx, noInputCount: 0, reasking: 1, confirming: 0, pendingValue: null },
+    };
+  }
+
+  // Already past every field once (this answer was fixing one the submit
+  // check flagged) -- go straight back to submit instead of re-walking the
+  // fields that follow it, which were answered already.
+  if (existing.reasking) return finishSubmit(callSid, appId, ir, session);
+
+  const nextIndex = existing.controlIndex + 1;
+  if (nextIndex < inputs.length) {
+    return {
+      twiml: gatherFor(appId, inputs[nextIndex], questionPrompt(inputs[nextIndex])),
+      row: { ...existing, saved: session.save(), controlIndex: nextIndex, noInputCount: 0, reasking: 0, confirming: 0, pendingValue: null },
+    };
+  }
+
+  return finishSubmit(callSid, appId, ir, session);
 }
 
 export function handleVoice(appId: string, ir: FormIR, params: TwilioParams, existing: CallRow | undefined): VoiceResult {
@@ -188,12 +260,38 @@ export function handleVoice(appId: string, ir: FormIR, params: TwilioParams, exi
 
     return {
       twiml: gatherFor(appId, inputs[0], `${greetingPrefix}${withEndPunctuation(ir.form.caption)} ${questionPrompt(inputs[0])}`),
-      row: { callSid, appId, saved: session.save(), controlIndex: 0, noInputCount: 0, reasking: 0 },
+      row: { callSid, appId, saved: session.save(), controlIndex: 0, noInputCount: 0, reasking: 0, confirming: 0, pendingValue: null },
     };
   }
 
   const session = restoreSession(ir, existing.saved);
   const waiting = inputs[existing.controlIndex] ?? inputs[0];
+
+  if (existing.confirming) {
+    const digits = (params.Digits ?? '').trim();
+    const pendingValue = existing.pendingValue ?? '';
+
+    if (digits === '1') {
+      return applyAnswer(callSid, appId, ir, session, inputs, existing, waiting, pendingValue);
+    }
+    if (digits === '2') {
+      return {
+        twiml: gatherFor(appId, waiting, questionPrompt(waiting)),
+        row: { ...existing, confirming: 0, pendingValue: null, noInputCount: 0 },
+      };
+    }
+    if (digits === '') {
+      // True silence -- mirror the main question flow: re-prompt once, then hang up.
+      if (existing.noInputCount >= 1) return { twiml: hangupWith('Sorry, I did not hear a response. Goodbye.'), row: null };
+      return {
+        twiml: confirmGatherFor(appId, pendingValue, "I didn't hear anything. "),
+        row: { ...existing, noInputCount: existing.noInputCount + 1 },
+      };
+    }
+    // A stray digit that isn't 1 or 2 -- just repeat the readback, no hangup.
+    return { twiml: confirmGatherFor(appId, pendingValue), row: { ...existing, noInputCount: 0 } };
+  }
+
   const answer = parseAnswer(waiting, params);
 
   if (answer.kind === 'empty') {
@@ -215,37 +313,15 @@ export function handleVoice(appId: string, ir: FormIR, params: TwilioParams, exi
     };
   }
 
-  const effects = session.dispatch({ type: 'change', id: waiting.id, value: answer.value });
-  const error = effects.find((e) => e.type === 'error');
-  if (error) {
+  // A speech field's answer gets read back for confirmation before it ever
+  // reaches the runtime -- dtmf-only fields (number/phone/ListBox/CheckBox)
+  // are unambiguous, so they skip straight to applyAnswer.
+  if (!isDtmf(waiting)) {
     return {
-      twiml: gatherFor(appId, waiting, `Sorry, that wasn't a valid answer. ${questionPrompt(waiting)}`),
-      row: { ...existing, saved: session.save(), noInputCount: 0 },
+      twiml: confirmGatherFor(appId, String(answer.value)),
+      row: { ...existing, confirming: 1, pendingValue: String(answer.value), noInputCount: 0 },
     };
   }
 
-  const msgbox = effects.find((e) => e.type === 'msgbox');
-  if (msgbox && msgbox.type === 'msgbox') {
-    const idx = firstFailingIndex(inputs, session.state());
-    const target = inputs[idx];
-    return {
-      twiml: gatherFor(appId, target, `${msgbox.text} ${questionPrompt(target)}`),
-      row: { ...existing, saved: session.save(), controlIndex: idx, noInputCount: 0, reasking: 1 },
-    };
-  }
-
-  // Already past every field once (this answer was fixing one the submit
-  // check flagged) -- go straight back to submit instead of re-walking the
-  // fields that follow it, which were answered already.
-  if (existing.reasking) return finishSubmit(callSid, appId, ir, session);
-
-  const nextIndex = existing.controlIndex + 1;
-  if (nextIndex < inputs.length) {
-    return {
-      twiml: gatherFor(appId, inputs[nextIndex], questionPrompt(inputs[nextIndex])),
-      row: { ...existing, saved: session.save(), controlIndex: nextIndex, noInputCount: 0, reasking: 0 },
-    };
-  }
-
-  return finishSubmit(callSid, appId, ir, session);
+  return applyAnswer(callSid, appId, ir, session, inputs, existing, waiting, answer.value);
 }

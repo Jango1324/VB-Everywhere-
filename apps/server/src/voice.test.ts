@@ -1,5 +1,6 @@
 import type { FormIR } from '@vbe/ir';
 import request from 'supertest';
+import twilio from 'twilio';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { createDb, type Db } from './db.ts';
@@ -47,8 +48,17 @@ describe('POST /voice/:appId', () => {
     expect(res.type).toBe('text/xml');
     expect(res.text).toContain('Food Bank Sign-Up');
     expect(res.text).toContain('Name');
+    expect(res.text).toContain('speechTimeout="3"');
+    expect(res.text).toContain('timeout="6"');
+    expect(res.text).toContain('speechModel="phone_call"');
+    expect(res.text).toContain('enhanced="true"');
+    expect(res.text).toContain('language="en-CA"');
 
     res = await call({ CallSid: sid, Digits: 'Ana', SpeechResult: 'Ana' });
+    expect(res.text).toContain("I heard Ana. Press 1 if that's right, or 2 to say it again.");
+    expect(res.text).not.toContain('Household size');
+
+    res = await call({ CallSid: sid, Digits: '1' }); // confirm the name
     expect(res.text).toContain('Household size');
 
     res = await call({ CallSid: sid, Digits: '3' });
@@ -63,6 +73,49 @@ describe('POST /voice/:appId', () => {
     expect(list.body).toHaveLength(1);
     expect(list.body[0].channel).toBe('phone');
     expect(list.body[0].data).toEqual({ txtName: 'Ana', txtHouseholdSize: '3', lstPickupDay: 'Wed' });
+  });
+
+  it('re-says the name when the caller rejects the readback, then confirms the retry', async () => {
+    const sid = 'CA-resay';
+    await call({ CallSid: sid });
+
+    let res = await call({ CallSid: sid, Digits: 'Anna', SpeechResult: 'Anna' });
+    expect(res.text).toContain('I heard Anna');
+
+    res = await call({ CallSid: sid, Digits: '2' }); // "say it again"
+    expect(res.text).toContain('Name');
+    expect(res.text).not.toContain('I heard');
+
+    res = await call({ CallSid: sid, Digits: 'Ana', SpeechResult: 'Ana' });
+    expect(res.text).toContain('I heard Ana');
+
+    res = await call({ CallSid: sid, Digits: '1' });
+    expect(res.text).toContain('Household size');
+  });
+
+  it('repeats the readback on an unrecognized confirm digit instead of advancing', async () => {
+    const sid = 'CA-confirm-invalid';
+    await call({ CallSid: sid });
+    await call({ CallSid: sid, Digits: 'Ana', SpeechResult: 'Ana' });
+
+    const res = await call({ CallSid: sid, Digits: '9' }); // neither 1 nor 2
+    expect(res.text).toContain("I heard Ana");
+    expect(res.text).not.toContain('Household size');
+  });
+
+  it('hangs up after two silent re-prompts during the confirm readback', async () => {
+    const sid = 'CA-confirm-silent';
+    await call({ CallSid: sid });
+    await call({ CallSid: sid, Digits: 'Ana', SpeechResult: 'Ana' });
+
+    let res = await call({ CallSid: sid }); // no Digits -- silence while confirming
+    expect(res.text).toContain("I didn't hear anything");
+    expect(res.text).toContain('I heard Ana');
+    expect(res.text).toContain('<Gather');
+
+    res = await call({ CallSid: sid }); // silent again
+    expect(res.text).toContain('Goodbye');
+    expect(res.text).toContain('<Hangup/>');
   });
 
   it('repeats the question once on no input, then hangs up', async () => {
@@ -82,6 +135,7 @@ describe('POST /voice/:appId', () => {
     const sid = 'CA-invalid';
     await call({ CallSid: sid });
     await call({ CallSid: sid, Digits: 'Ana', SpeechResult: 'Ana' });
+    await call({ CallSid: sid, Digits: '1' }); // confirm the name
     await call({ CallSid: sid, Digits: '3' });
 
     const res = await call({ CallSid: sid, Digits: '9' }); // only 3 items
@@ -94,6 +148,7 @@ describe('POST /voice/:appId', () => {
     const sid = 'CA-failcheck';
     await call({ CallSid: sid });
     await call({ CallSid: sid, Digits: 'Ana', SpeechResult: 'Ana' });
+    await call({ CallSid: sid, Digits: '1' }); // confirm the name
     await call({ CallSid: sid, Digits: '99' }); // over max of 20, but numeric so change accepts it
     const res = await call({ CallSid: sid, Digits: '2' }); // Wed -- now click submit
     expect(res.text).toContain('must be between 1 and 20');
@@ -104,6 +159,7 @@ describe('POST /voice/:appId', () => {
     const sid = 'CA-reask-submit';
     await call({ CallSid: sid });
     await call({ CallSid: sid, Digits: 'Ana', SpeechResult: 'Ana' });
+    await call({ CallSid: sid, Digits: '1' }); // confirm the name
     await call({ CallSid: sid, Digits: '99' }); // over max of 20, but numeric so the change accepts it
     await call({ CallSid: sid, Digits: '2' }); // Wed -- now click submit, which fails on household size
 
@@ -146,5 +202,24 @@ describe('POST /voice/:appId', () => {
       .send({ CallSid: 'CA-bad' });
 
     expect(res.status).toBe(403);
+  });
+
+  it('accepts a correctly signed request built from PUBLIC_BASE_URL (e.g. an ngrok URL)', async () => {
+    delete process.env.PHONE_SKIP_SIGNATURE;
+    process.env.PHONE_AUTH_TOKEN = 'test-auth-token';
+    process.env.PUBLIC_BASE_URL = 'https://hacksaw-drastic-math.ngrok-free.dev';
+
+    const body = { CallSid: 'CA-signed' };
+    const url = `${process.env.PUBLIC_BASE_URL}/voice/${appId}`;
+    const signature = twilio.getExpectedTwilioSignature(process.env.PHONE_AUTH_TOKEN, url, body);
+
+    const res = await request(app)
+      .post(`/voice/${appId}`)
+      .type('form')
+      .set('X-Twilio-Signature', signature)
+      .send(body);
+
+    expect(res.status).toBe(200);
+    expect(res.type).toBe('text/xml');
   });
 });

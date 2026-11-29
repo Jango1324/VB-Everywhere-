@@ -64,7 +64,11 @@ for (;;) {
   } catch {
     break; // stdin closed (e.g. Ctrl+D, or piped input ran out)
   }
-  body = { CallSid: callSid, Digits: answer, SpeechResult: answer };
+  // A dtmf-only Gather (number/phone/ListBox/CheckBox, and the "press 1 if
+  // that's right" readback after a speech answer) never carries SpeechResult
+  // on a real call -- only forward it when Twilio could actually have sent it.
+  const isSpeechGather = /input="speech/.test(twiml);
+  body = isSpeechGather ? { CallSid: callSid, Digits: answer, SpeechResult: answer } : { CallSid: callSid, Digits: answer };
 }
 
 rl.close();

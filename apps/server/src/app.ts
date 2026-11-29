@@ -56,15 +56,18 @@ export function createApp(db: Db) {
 
   function getCallRow(callSid: string): CallRow | undefined {
     return db
-      .prepare('SELECT callSid, appId, saved, controlIndex, noInputCount, reasking FROM calls WHERE callSid = ?')
+      .prepare(
+        'SELECT callSid, appId, saved, controlIndex, noInputCount, reasking, confirming, pendingValue FROM calls WHERE callSid = ?',
+      )
       .get(callSid) as CallRow | undefined;
   }
 
   function upsertCallRow(row: CallRow): void {
     db.prepare(
-      `INSERT INTO calls (callSid, appId, saved, controlIndex, noInputCount, reasking) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(callSid) DO UPDATE SET saved = excluded.saved, controlIndex = excluded.controlIndex, noInputCount = excluded.noInputCount, reasking = excluded.reasking`,
-    ).run(row.callSid, row.appId, row.saved, row.controlIndex, row.noInputCount, row.reasking);
+      `INSERT INTO calls (callSid, appId, saved, controlIndex, noInputCount, reasking, confirming, pendingValue) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(callSid) DO UPDATE SET saved = excluded.saved, controlIndex = excluded.controlIndex, noInputCount = excluded.noInputCount,
+         reasking = excluded.reasking, confirming = excluded.confirming, pendingValue = excluded.pendingValue`,
+    ).run(row.callSid, row.appId, row.saved, row.controlIndex, row.noInputCount, row.reasking, row.confirming, row.pendingValue);
   }
 
   function deleteCallRow(callSid: string): void {
@@ -196,6 +199,15 @@ export function createApp(db: Db) {
   if (existsSync(kioskDist)) {
     app.use('/k/:appId', express.static(kioskDist));
     app.get('/k/:appId', (req, res) => res.sendFile(path.join(kioskDist, 'index.html')));
+  }
+
+  // Serves the dashboard SPA at /d/:appId (same pattern as the kiosk above),
+  // so ngrok devices reach the live dashboard through the server's own origin
+  // instead of a separate vite dev server/port.
+  const dashboardDist = fileURLToPath(new URL('../../dashboard/dist', import.meta.url));
+  if (existsSync(dashboardDist)) {
+    app.use('/d/:appId', express.static(dashboardDist));
+    app.get('/d/:appId', (req, res) => res.sendFile(path.join(dashboardDist, 'index.html')));
   }
 
   app.use((req, res) => res.status(404).json({ error: 'not found' }));

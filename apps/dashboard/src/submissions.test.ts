@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest';
 import {
   parseSubmission,
   countSubmissions,
+  getAppId,
+  resolveApiBase,
 } from './submissions';
 
 import type { Submission } from './submissions';
@@ -134,5 +136,46 @@ describe('Submission counters', () => {
       phone: 1,
       kiosk: 1,
     });
+  });
+});
+
+describe('getAppId', () => {
+  const id = '569896b6-26fa-4256-9269-7492deae212a';
+
+  it('reads a bare /:appId path (the dashboard vite dev server)', () => {
+    expect(getAppId(`/${id}`, '')).toBe(id);
+  });
+
+  it('reads /d/:appId (served by the server, same pattern as /k/)', () => {
+    expect(getAppId(`/d/${id}`, '')).toBe(id);
+    expect(getAppId(`/d/${id}/`, '')).toBe(id);
+  });
+
+  it('prefers an explicit ?appId= override', () => {
+    expect(getAppId('/', `?appId=${id}`)).toBe(id);
+  });
+
+  it('returns null with no app id anywhere', () => {
+    expect(getAppId('/', '')).toBeNull();
+  });
+});
+
+describe('resolveApiBase', () => {
+  it('prefers VITE_API_URL when set', () => {
+    expect(
+      resolveApiBase('https://configured.example/', true, 'http://127.0.0.1:5175'),
+    ).toBe('https://configured.example');
+  });
+
+  it('defaults to localhost:8787 in dev with no VITE_API_URL', () => {
+    expect(resolveApiBase(undefined, true, 'http://127.0.0.1:5175')).toBe(
+      'http://localhost:8787',
+    );
+  });
+
+  it('falls back to the same origin when served by the server (not dev)', () => {
+    expect(resolveApiBase(undefined, false, 'https://hacksaw-drastic-math.ngrok-free.dev')).toBe(
+      'https://hacksaw-drastic-math.ngrok-free.dev',
+    );
   });
 });

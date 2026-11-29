@@ -137,6 +137,33 @@ export function parseSubmissionList(
   });
 }
 
+// Reads :appId from the URL. Handles /d/:appId (served by the server, same
+// pattern as the kiosk's /k/:appId), a bare /:appId (the dashboard's own vite
+// dev server has no /d/ prefix), and an explicit ?appId= override.
+export function getAppId(
+  pathname: string,
+  search: string,
+): string | null {
+  const fromQuery = new URLSearchParams(search).get('appId');
+  if (fromQuery) return fromQuery;
+
+  const match = pathname.match(/^\/(?:d\/)?([a-zA-Z0-9-]+)\/?$/);
+  return match ? match[1] : null;
+}
+
+// VITE_API_URL always wins when set. Otherwise: the vite dev server (port
+// 5175) has no API of its own, so default to the server's local port; when
+// built and served by the server itself (apps/server/dist via /d/:appId),
+// the API is the same origin.
+export function resolveApiBase(
+  viteApiUrl: string | undefined,
+  isDev: boolean,
+  origin: string,
+): string {
+  const base = viteApiUrl || (isDev ? 'http://localhost:8787' : origin);
+  return base.replace(/\/+$/, '');
+}
+
 export function countSubmissions(
   submissions: Submission[],
 ): Record<Channel | 'total', number> {

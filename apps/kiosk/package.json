@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@vbe/ir": "0.1.0",
+    "@vbe/runtime-ref": "*",
     "tweetnacl": "1.0.3"
   },
   "devDependencies": {

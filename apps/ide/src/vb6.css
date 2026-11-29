@@ -513,3 +513,11 @@ body {
   word-break: break-all;
   text-align: center;
 }
+
+.vb-make-appid {
+  text-align: center;
+  font-size: 10px;
+  color: #444;
+  margin: 0 0 10px;
+  user-select: all;
+}

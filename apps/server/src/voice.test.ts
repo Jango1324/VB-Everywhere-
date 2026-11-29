@@ -100,6 +100,40 @@ describe('POST /voice/:appId', () => {
     expect(res.text).toContain('Household size');
   });
 
+  it('goes straight back to submit after fixing the field the submit check flagged, without re-asking later fields', async () => {
+    const sid = 'CA-reask-submit';
+    await call({ CallSid: sid });
+    await call({ CallSid: sid, Digits: 'Ana', SpeechResult: 'Ana' });
+    await call({ CallSid: sid, Digits: '99' }); // over max of 20, but numeric so the change accepts it
+    await call({ CallSid: sid, Digits: '2' }); // Wed -- now click submit, which fails on household size
+
+    const res = await call({ CallSid: sid, Digits: '5' }); // fix household size
+    expect(res.text).toContain("you're signed up");
+    expect(res.text).toContain('<Hangup/>');
+    expect(res.text).not.toContain('Pickup day');
+
+    const list = await request(app).get(`/api/apps/${appId}/submissions`);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0].data).toEqual({ txtName: 'Ana', txtHouseholdSize: '5', lstPickupDay: 'Wed' });
+  });
+
+  it('does not double punctuation when a label already ends in ? or .', async () => {
+    const form: FormIR = {
+      version: 1,
+      form: { name: 'Delivery', caption: 'Delivery Signup' },
+      controls: [
+        { id: 'chkDelivery', type: 'CheckBox', label: 'Need home delivery?', tabIndex: 0 },
+        { id: 'cmdSubmit', type: 'CommandButton', label: 'Submit', tabIndex: 1 },
+      ],
+      layout: {},
+    };
+    const created = await request(app).post('/api/apps').send(form);
+
+    const res = await request(app).post(`/voice/${created.body.appId}`).type('form').send({ CallSid: 'CA-punct' });
+    expect(res.text).toContain('Need home delivery? Press 1 for yes, 2 for no.');
+    expect(res.text).not.toContain('?.');
+  });
+
   it('rejects a bad Twilio signature', async () => {
     delete process.env.PHONE_SKIP_SIGNATURE;
     process.env.PHONE_AUTH_TOKEN = 'test-auth-token';

@@ -16,4 +16,10 @@ describe('fakeMakeApp', () => {
   it('rejects a blank form name like a real validation error would', async () => {
     await expect(fakeMakeApp(formWithName('   '))).rejects.toThrow('Form name is required.');
   });
+
+  it('reuses a given appId instead of making a new one', async () => {
+    const result = await fakeMakeApp(formWithName('Food Bank'), 'existing-app-id');
+    expect(result.appId).toBe('existing-app-id');
+    expect(result.kioskUrl).toContain('existing-app-id');
+  });
 });

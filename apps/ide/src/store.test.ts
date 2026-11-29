@@ -3,7 +3,7 @@ import type { FormIR } from '@vbe/ir';
 import { emptyForm, reducer, type State } from './store';
 
 function initial(): State {
-  return { ir: emptyForm(), selectedId: null, placing: null };
+  return { ir: emptyForm(), selectedId: null, placing: null, appId: null };
 }
 
 describe('store reducer', () => {
@@ -56,7 +56,7 @@ describe('store reducer', () => {
     expect(state.selectedId).toBeNull();
   });
 
-  it('setIr replaces the form wholesale and clears selection/placing (File > Open)', () => {
+  it('setIr replaces the form wholesale, clears selection/placing, and sets the given appId (File > Open)', () => {
     const fixture: FormIR = {
       version: 1,
       form: { name: 'FoodBankSignup', caption: 'Food Bank Sign-Up' },
@@ -64,11 +64,26 @@ describe('store reducer', () => {
       layout: { txtName: { x: 20, y: 20, w: 240, h: 24 } },
     };
 
-    let state: State = { ...initial(), selectedId: 'whatever', placing: 'Label' };
-    state = reducer(state, { type: 'setIr', ir: fixture });
+    let state: State = { ...initial(), selectedId: 'whatever', placing: 'Label', appId: 'old-id' };
+    state = reducer(state, { type: 'setIr', ir: fixture, appId: 'restored-id' });
 
     expect(state.ir).toBe(fixture);
     expect(state.selectedId).toBeNull();
     expect(state.placing).toBeNull();
+    expect(state.appId).toBe('restored-id');
+  });
+
+  it('setIr with a null appId clears it (File > New)', () => {
+    let state: State = { ...initial(), appId: 'old-id' };
+    state = reducer(state, { type: 'setIr', ir: emptyForm(), appId: null });
+    expect(state.appId).toBeNull();
+  });
+
+  it('setAppId updates just the appId, leaving the rest of the state alone', () => {
+    let state = reducer(initial(), { type: 'place', controlType: 'TextBox', x: 0, y: 0 });
+    state = reducer(state, { type: 'setAppId', appId: 'new-id' });
+
+    expect(state.appId).toBe('new-id');
+    expect(state.ir.controls).toHaveLength(1);
   });
 });

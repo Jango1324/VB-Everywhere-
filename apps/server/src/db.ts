@@ -29,9 +29,15 @@ export function createDb(path?: string): Db {
       appId TEXT NOT NULL REFERENCES apps(id),
       saved TEXT NOT NULL,
       controlIndex INTEGER NOT NULL,
-      noInputCount INTEGER NOT NULL
+      noInputCount INTEGER NOT NULL,
+      reasking INTEGER NOT NULL DEFAULT 0
     );
   `);
+  try {
+    db.exec('ALTER TABLE calls ADD COLUMN reasking INTEGER NOT NULL DEFAULT 0');
+  } catch {
+    // already has the column (a fresh CREATE TABLE just added it, or a prior run already migrated)
+  }
 
   return db;
 }

@@ -23,18 +23,18 @@ function fakePhoneNumber(appId: string): string | null {
   return `+1 (555) ${digits.slice(0, 3)}-${digits.slice(3)}`;
 }
 
-export async function fakeMakeApp(ir: FormIR): Promise<MakeAppResult> {
+export async function fakeMakeApp(ir: FormIR, appId?: string): Promise<MakeAppResult> {
   await new Promise((resolve) => setTimeout(resolve, FAKE_LATENCY_MS));
 
   if (!ir.form.name.trim()) {
     throw new Error('Form name is required.');
   }
 
-  const appId = `${slugify(ir.form.name)}-${Math.random().toString(36).slice(2, 7)}`;
+  const id = appId ?? `${slugify(ir.form.name)}-${Math.random().toString(36).slice(2, 7)}`;
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
   return {
-    appId,
-    kioskUrl: `${origin}/b/${appId}`,
-    phoneNumber: fakePhoneNumber(appId),
+    appId: id,
+    kioskUrl: `${origin}/b/${id}`,
+    phoneNumber: fakePhoneNumber(id),
   };
 }

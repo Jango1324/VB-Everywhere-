@@ -2,10 +2,10 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://vb-everywhere.dev/schemas/form-ir.json",
   "title": "FormIR",
-  "description": "CLAUDE.md section 6.1 / 6.2 — frozen. Change only with the lead's sign-off.",
+  "description": "CLAUDE.md section 6.1 / 6.2 — frozen, v1.1. Change only with the lead's sign-off.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "form", "controls", "layout", "code"],
+  "required": ["version", "form", "controls", "layout"],
   "properties": {
     "version": { "const": 1 },
     "form": {
@@ -14,7 +14,10 @@
       "required": ["name", "caption"],
       "properties": {
         "name": { "type": "string" },
-        "caption": { "type": "string" }
+        "caption": { "type": "string" },
+        "description": { "type": "string" },
+        "theme": { "enum": ["classic", "high-contrast"] },
+        "pages": { "description": "v2, accepted but ignored by everything in v1." }
       }
     },
     "controls": {
@@ -53,13 +56,19 @@
       "required": ["id", "type", "label", "tabIndex"],
       "properties": {
         "id": { "type": "string" },
-        "type": { "enum": ["Label", "TextBox", "ListBox", "CheckBox", "CommandButton"] },
+        "type": {
+          "enum": ["Label", "TextBox", "ListBox", "CheckBox", "CommandButton", "Image", "Slider"]
+        },
         "label": { "type": "string" },
         "tabIndex": { "type": "integer" },
-        "input": { "enum": ["text", "number", "phone"] },
+        "input": { "enum": ["text", "long", "number", "phone"] },
         "required": { "type": "boolean" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "maxLength": { "type": "number" },
         "items": { "type": "array", "items": { "type": "string" } },
-        "pii": { "type": "boolean" }
+        "pii": { "type": "boolean" },
+        "style": { "description": "v2, accepted but ignored by everything in v1." }
       }
     },
     "Loc": {

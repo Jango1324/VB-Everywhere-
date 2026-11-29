@@ -3,6 +3,7 @@ import type { Value } from '@vbe/ir';
 export type Channel = 'web' | 'phone' | 'kiosk';
 
 export interface Submission {
+  id?: string | number;
   channel: Channel;
   data: Record<string, Value>;
   createdAt: string;
@@ -32,57 +33,108 @@ function isValue(value: unknown): value is Value {
   );
 }
 
+export function validateSubmission(
+  value: unknown,
+): Submission | null {
+  if (!isRecord(value)) return null;
+
+  const { id, channel, data, createdAt } = value;
+
+  if (
+    channel !== 'web' &&
+    channel !== 'phone' &&
+    channel !== 'kiosk'
+  ) {
+    return null;
+  }
+
+  if (
+    typeof createdAt !== 'string' ||
+    !Number.isFinite(Date.parse(createdAt))
+  ) {
+    return null;
+  }
+
+  if (!isRecord(data)) return null;
+
+  const safeData: Record<string, Value> = {};
+
+  for (const [key, field] of Object.entries(data)) {
+    if (!isValue(field)) return null;
+
+    // ponytail: food-bank-specific field filtering
+    // -> upgrade: use verified FormIR metadata.
+    if (
+      key === 'txtHouseholdSize' &&
+      (typeof field === 'number' ||
+        (typeof field === 'string' &&
+          /^\d+$/.test(field)))
+    ) {
+      safeData[key] = field;
+    }
+
+    if (
+      key === 'lstPickupDay' &&
+      (field === 'Mon' || field === 'Wed' || field === 'Fri')
+    ) {
+      safeData[key] = field;
+    }
+
+    if (
+      key === 'chkDelivery' &&
+      typeof field === 'boolean'
+    ) {
+      safeData[key] = field;
+    }
+  }
+
+  const submission: Submission = {
+    channel,
+    data: safeData,
+    createdAt,
+  };
+
+  if (typeof id === 'string' || typeof id === 'number') {
+    submission.id = id;
+  }
+
+  return submission;
+}
+
 export function parseSubmission(
   raw: string,
 ): Submission | null {
   try {
-    const value: unknown = JSON.parse(raw);
-
-    if (!isRecord(value)) return null;
-
-    const { channel, data, createdAt } = value;
-
-    if (
-      channel !== 'web' &&
-      channel !== 'phone' &&
-      channel !== 'kiosk'
-    ) {
-      return null;
-    }
-
-    if (
-      typeof createdAt !== 'string' ||
-      !Number.isFinite(Date.parse(createdAt))
-    ) {
-      return null;
-    }
-
-    if (!isRecord(data)) return null;
-
-    const safeData: Record<string, Value> = {};
-
-    for (const [key, field] of Object.entries(data)) {
-      if (!isValue(field)) return null;
-
-      // ponytail: retain only known non-PII food-bank fields
-      // -> upgrade: derive allowed fields from verified FormIR.
-      if (
-        key === 'txtHouseholdSize' ||
-        key === 'lstPickupDay' ||
-        key === 'chkDelivery'
-      ) {
-        safeData[key] = field;
-      }
-    }
-
-    return {
-      channel,
-      data: safeData,
-      createdAt,
-    };
+    return validateSubmission(JSON.parse(raw));
   } catch {
     return null;
   }
+}
+
+export function parseSubmissionList(
+  value: unknown,
+): Submission[] {
+  // ponytail: support array and wrapped-array responses
+  // until Michael's exact response format is confirmed.
+  const list = Array.isArray(value)
+    ? value
+    : isRecord(value)
+      ? value.submissions
+      : null;
+
+  if (!Array.isArray(list)) {
+    throw new Error('Invalid submission list.');
+  }
+
+  return list.map((item) => {
+    const submission = validateSubmission(item);
+
+    if (!submission) {
+      throw new Error('Invalid submission in list.');
+    }
+
+    return submission;
+  });
 }
 
 export function countSubmissions(

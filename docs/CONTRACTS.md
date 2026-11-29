@@ -88,6 +88,7 @@ On the first failure it returns `{type:'msgbox', text: ...}` and does **not** su
 
 | Method | Path | Does |
 |---|---|---|
+| GET | `/health` | `{ ok, uptimeSec, db: "ok" \| "error" }` — runs a trivial `SELECT 1` against SQLite. No auth, not rate-limited (so a load balancer/uptime check always gets through). |
 | POST | `/api/apps` | `FormIR` in → signs + stores → `{ appId, kioskUrl, webUrl, phoneNumber, ownerKey }` |
 | PUT | `/api/apps/:appId` 🔒 | `FormIR` in → validates, replaces the stored form (keeps existing submissions) → `{ appId, kioskUrl, webUrl, phoneNumber }`; `404 { error }` if unknown, `401 { error }` without the owner key. Lets a re-Make of an already-made form keep its one `appId` across web/phone/kiosk instead of forking into three. |
 | GET | `/b/:appId` | Signed bundle (web + kiosk) |

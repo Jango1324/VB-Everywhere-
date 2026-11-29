@@ -38,6 +38,18 @@ function button(
   return node;
 }
 
+// DOM ids for a control's input element and its question/label text, shared
+// between the kiosk one-question screen and the web one-page form so a real
+// <label for> (TextBox) or an aria-labelledby group (ListBox/CheckBox) always
+// points at the right element.
+function inputDomId(control: Control): string {
+  return `field-${control.id}`;
+}
+
+function questionDomId(control: Control): string {
+  return `question-${control.id}`;
+}
+
 // Shared by the kiosk one-question screen and the web one-page form so a
 // TextBox/ListBox/CheckBox renders and behaves identically in both modes
 // (CLAUDE.md section 1: one engine, one validation, every channel).
@@ -49,10 +61,19 @@ function renderInputContent(
 ): HTMLDivElement {
   const content = element('div', '', 'content');
 
+  // ListBox/CheckBox have no single native input to attach a <label for> to
+  // -- group the buttons and point the group's accessible name at the
+  // question text instead (the correct pattern for a button-group control).
+  if (control.type === 'ListBox' || control.type === 'CheckBox') {
+    content.setAttribute('role', 'group');
+    content.setAttribute('aria-labelledby', questionDomId(control));
+  }
+
   switch (control.type) {
     case 'TextBox': {
       const input = element('input', '', 'text-input');
 
+      input.id = inputDomId(control);
       input.type = control.input === 'phone'
         ? 'tel'
         : 'text';
@@ -65,7 +86,6 @@ function renderInputContent(
       input.disabled = !enabled;
       input.required = Boolean(control.required);
 
-      input.setAttribute('aria-label', control.label);
       input.setAttribute('autocomplete', 'off');
 
       input.addEventListener('input', () => {
@@ -157,12 +177,21 @@ export function renderControl(
       'error-banner',
     );
     banner.setAttribute('role', 'alert');
+    banner.setAttribute('aria-live', 'assertive');
     screen.appendChild(banner);
   }
 
-  screen.appendChild(
-    element('h2', control.label, 'question'),
-  );
+  // TextBox gets a real <label for>; other control types have no single
+  // native input to attach one to, so they keep a plain heading (the
+  // ListBox/CheckBox button group above points its aria-labelledby here instead).
+  const question = control.type === 'TextBox'
+    ? element('label', control.label, 'question')
+    : element('h2', control.label, 'question');
+  question.id = questionDomId(control);
+  if (control.type === 'TextBox') {
+    (question as HTMLLabelElement).htmlFor = inputDomId(control);
+  }
+  screen.appendChild(question);
 
   const content =
     control.type === 'CommandButton' || control.type === 'Label'
@@ -217,6 +246,7 @@ export function renderMessage(
 
   screen.setAttribute('role', 'alertdialog');
   screen.setAttribute('aria-label', 'Form message');
+  screen.setAttribute('aria-live', 'assertive');
 
   screen.appendChild(
     element('h1', message, 'question'),
@@ -256,6 +286,7 @@ export function renderError(
 
   const banner = element('p', message, 'error-banner');
   banner.setAttribute('role', 'alert');
+  banner.setAttribute('aria-live', 'assertive');
 
   root.appendChild(banner);
 }
@@ -295,6 +326,7 @@ export function renderWebForm(
     const banner = element('div', '', 'web-message');
     banner.setAttribute('role', 'alertdialog');
     banner.setAttribute('aria-label', 'Form message');
+    banner.setAttribute('aria-live', 'assertive');
 
     banner.appendChild(element('p', options.message));
     banner.appendChild(
@@ -311,6 +343,7 @@ export function renderWebForm(
       'error-banner',
     );
     banner.setAttribute('role', 'alert');
+    banner.setAttribute('aria-live', 'assertive');
     page.appendChild(banner);
   }
 
@@ -323,9 +356,12 @@ export function renderWebForm(
         element('p', control.label, 'web-label'),
       );
     } else {
-      row.appendChild(
-        element('label', control.label, 'web-field-label'),
-      );
+      const fieldLabel = element('label', control.label, 'web-field-label');
+      fieldLabel.id = questionDomId(control);
+      if (control.type === 'TextBox') {
+        fieldLabel.htmlFor = inputDomId(control);
+      }
+      row.appendChild(fieldLabel);
       row.appendChild(
         renderInputContent(control, value, enabled, (next) =>
           options.onChange(control, next),

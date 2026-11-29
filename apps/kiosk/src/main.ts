@@ -1,4 +1,4 @@
-import { mock } from '@vbe/ir';
+import { createSession } from '@vbe/runtime-ref';
 
 import type {
   FormIR,
@@ -48,6 +48,14 @@ let submitted = false;
 let submitting = false;
 let resetTimer: number | undefined;
 
+function isInput(control: Control): boolean {
+  return (
+    control.type === 'TextBox' ||
+    control.type === 'ListBox' ||
+    control.type === 'CheckBox'
+  );
+}
+
 function visibleControls(): Control[] {
   return controls.filter(
     (control) => states[control.id].visible,
@@ -60,8 +68,7 @@ async function submit(
   if (submitting || submitted) return;
 
   if (!appId) {
-    // ponytail: local fixture demo has no server appId
-    // -> upgrade: publish the fixture before submitting.
+    // ponytail: local fixture demo has no server appId.
     submitted = true;
     render();
     return;
@@ -87,13 +94,16 @@ async function submit(
     );
 
     if (!response.ok) {
-      error = `Submission rejected (${response.status}). Please check your answers.`;
+      error =
+        `Submission rejected (${response.status}). ` +
+        'Please check your answers.';
     } else {
       submitted = true;
     }
   } catch {
     error =
-      'Unable to confirm submission. Check with staff before trying again.';
+      'Unable to confirm submission. ' +
+      'Check with staff before trying again.';
   } finally {
     submitting = false;
     render();
@@ -106,7 +116,8 @@ function applyEffects(effects: Effect[]): void {
       case 'set': {
         const control = controls.find(
           (item) =>
-            item.id.toLowerCase() === effect.id.toLowerCase(),
+            item.id.toLowerCase() ===
+            effect.id.toLowerCase(),
         );
 
         if (!control) break;
@@ -158,23 +169,45 @@ function applyEffects(effects: Effect[]): void {
 function dispatch(event: UiEvent): boolean {
   if (submitted || submitting) return false;
 
-  const hadError = error !== '';
   error = '';
 
   try {
     const effects = session.dispatch(event);
 
-    if (event.type === 'change') {
-      states[event.id].value = event.value;
-    }
-
     applyEffects(effects);
 
-    return effects.length > 0 || hadError;
+    return !effects.some(
+      (effect) =>
+        effect.type === 'error' ||
+        effect.type === 'msgbox' ||
+        effect.type === 'submit',
+    );
   } catch {
     error = 'Something went wrong. Please try again.';
-    return true;
+    return false;
   }
+}
+
+function commitAnswer(control: Control): boolean {
+  if (!isInput(control)) return true;
+
+  const state = states[control.id];
+
+  if (!state.enabled) return true;
+
+  // EVENTS.md section 3:
+  // TextBox and ListBox send strings.
+  // CheckBox sends a boolean.
+  const value =
+    control.type === 'CheckBox'
+      ? Boolean(state.value)
+      : String(state.value);
+
+  return dispatch({
+    type: 'change',
+    id: control.id,
+    value,
+  });
 }
 
 function render(): void {
@@ -241,14 +274,19 @@ function render(): void {
 
     onChange(value) {
       if (!state.enabled || submitting) return;
+      if (!isInput(control)) return;
 
-      const changed = dispatch({
-        type: 'change',
-        id: control.id,
-        value,
-      });
+      // Store the draft locally. The engine receives
+      // the change event when Next is pressed.
+      state.value =
+        control.type === 'CheckBox'
+          ? Boolean(value)
+          : String(value);
 
-      if (control.type !== 'TextBox' || changed) {
+      error = '';
+
+      // Preserve keyboard focus while typing.
+      if (control.type !== 'TextBox') {
         render();
       }
     },
@@ -266,15 +304,36 @@ function render(): void {
     onNext() {
       if (submitting) return;
 
-      if (currentIndex < available.length - 1) {
-        currentIndex += 1;
-        error = '';
+      // EVENTS.md section 8:
+      // commit the answer before advancing.
+      if (!commitAnswer(control)) {
         render();
+        return;
       }
+
+      if (submitting || submitted) {
+        render();
+        return;
+      }
+
+      // VB effects may have changed control visibility.
+      const updated = visibleControls();
+
+      const next = updated.findIndex(
+        (item) => controls.indexOf(item) >
+          controls.indexOf(control),
+      );
+
+      if (next !== -1) {
+        currentIndex = next;
+      }
+
+      render();
     },
 
     onClick() {
       if (!state.enabled || submitting) return;
+      if (control.type !== 'CommandButton') return;
 
       dispatch({
         type: 'click',
@@ -309,11 +368,12 @@ function reset(): void {
   }
 
   try {
-    // ponytail: mock runtime until Nathaniel's runtime is merged
-    // -> upgrade: import createSession from @vbe/runtime.
-    session = mock.createSession(ir);
+    // Use the same real VB engine as the IDE preview.
+    session = createSession(ir);
 
+    // Form_Load runs exactly once per kiosk visit.
     applyEffects(session.start());
+
     render();
   } catch {
     renderError(app, 'Unable to start the form.');
@@ -334,9 +394,23 @@ async function initialize(): Promise<void> {
       throw new Error('Invalid kiosk URL.');
     }
 
-    controls = ir.controls
+    const sorted = ir.controls
       .slice()
       .sort((a, b) => a.tabIndex - b.tabIndex);
+
+    const submitButton = sorted.find(
+      (control) => control.type === 'CommandButton',
+    );
+
+    // Kiosk presents questions first, followed by the
+    // first CommandButton, as required by EVENTS.md.
+    controls = sorted.filter(
+      (control) => control.type !== 'CommandButton',
+    );
+
+    if (submitButton) {
+      controls.push(submitButton);
+    }
 
     reset();
   } catch (cause) {

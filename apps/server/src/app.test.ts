@@ -395,6 +395,43 @@ describe('GET /a/:appId (web mode) vs GET /k/:appId (kiosk mode)', () => {
   });
 });
 
+describe('GET /a, /k, /d under NODE_ENV=production (Railway deploy shape)', () => {
+  // Regression test for a prod-only 404 on /a/:appId: catches it again if a
+  // future edit touches the /k static-serving block without mirroring /a.
+  const kioskDist = fileURLToPath(new URL('../../kiosk/dist', import.meta.url));
+  const dashboardDist = fileURLToPath(new URL('../../dashboard/dist', import.meta.url));
+  const builtDist = existsSync(kioskDist) && existsSync(dashboardDist);
+
+  let prevNodeEnv: string | undefined;
+
+  beforeEach(() => {
+    prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+  });
+
+  afterEach(() => {
+    process.env.NODE_ENV = prevNodeEnv;
+  });
+
+  it.skipIf(!builtDist)('serves /a/<id>, /a/<id>/, /k/<id> and /d/<id> as 200 HTML', async () => {
+    const prodDb = createDb(':memory:');
+    const prodApp = createApp(prodDb);
+
+    const created = await request(prodApp).post('/api/apps').send(validForm);
+    const appId = created.body.appId as string;
+
+    const webNoSlash = await request(prodApp).get(`/a/${appId}`).redirects(1);
+    const webSlash = await request(prodApp).get(`/a/${appId}/`);
+    const kiosk = await request(prodApp).get(`/k/${appId}`).redirects(1);
+    const dashboard = await request(prodApp).get(`/d/${appId}`).redirects(1);
+
+    for (const res of [webNoSlash, webSlash, kiosk, dashboard]) {
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toContain('text/html');
+    }
+  });
+});
+
 describe('owner key claim persists across a server restart (real file db, not :memory:)', () => {
   let dir: string;
   let dbPath: string;

@@ -38,7 +38,14 @@ interface SubmissionRow {
   createdAt: string;
 }
 
-export function createApp(db: Db) {
+export interface CreateAppOptions {
+  // Load-testing only (scripts/load-test.mjs) -- deliberately a function
+  // argument, never an env var, so production can't be switched off by an
+  // env var leaking into the wrong shell (CLAUDE.md section 3).
+  disableRateLimit?: boolean;
+}
+
+export function createApp(db: Db, options: CreateAppOptions = {}) {
   const app = express();
   // Behind ngrok/any reverse proxy, every request's socket peer is the proxy
   // itself (loopback) -- without this, req.ip is 127.0.0.1 for every caller,
@@ -50,8 +57,13 @@ export function createApp(db: Db) {
   app.use(cors());
   app.use(express.json({ limit: BODY_LIMIT }));
 
-  const createAppLimiter = createRateLimiter({ windowMs: 60_000, max: 10, message: 'too many apps created, try again in a minute' });
-  const submissionLimiter = createRateLimiter({ windowMs: 60_000, max: 30, message: 'too many submissions, try again in a minute' });
+  const noop = (_req: Request, _res: Response, next: NextFunction) => next();
+  const createAppLimiter = options.disableRateLimit
+    ? noop
+    : createRateLimiter({ windowMs: 60_000, max: 10, message: 'too many apps created, try again in a minute' });
+  const submissionLimiter = options.disableRateLimit
+    ? noop
+    : createRateLimiter({ windowMs: 60_000, max: 30, message: 'too many submissions, try again in a minute' });
 
   function getAppRow(appId: string): AppRow | undefined {
     return db.prepare('SELECT id, ir, createdAt, ownerKeyHash FROM apps WHERE id = ?').get(appId) as AppRow | undefined;
@@ -107,6 +119,18 @@ export function createApp(db: Db) {
     const phoneNumber = process.env.PHONE_NUMBER ?? null;
     return { appId, kioskUrl, webUrl, phoneNumber };
   }
+
+  // No auth, not rate-limited (docs/CONTRACTS.md section 5) -- a load
+  // balancer/uptime check must always be able to reach this.
+  app.get('/health', (_req, res) => {
+    let dbOk = true;
+    try {
+      db.prepare('SELECT 1').get();
+    } catch {
+      dbOk = false;
+    }
+    res.json({ ok: dbOk, uptimeSec: process.uptime(), db: dbOk ? 'ok' : 'error' });
+  });
 
   app.post('/api/apps', createAppLimiter, (req, res) => {
     const result = validateFormIR(req.body);

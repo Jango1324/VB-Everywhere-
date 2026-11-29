@@ -477,6 +477,11 @@ async function initialize(): Promise<void> {
       throw new Error('Invalid kiosk URL.');
     }
 
+    document.body.classList.toggle(
+      'theme-high-contrast',
+      ir.form.theme === 'high-contrast',
+    );
+
     const sorted = ir.controls
       .slice()
       .sort((a, b) => a.tabIndex - b.tabIndex);

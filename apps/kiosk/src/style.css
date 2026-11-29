@@ -79,7 +79,11 @@ button {
 
 button:focus,
 input:focus {
-  outline: 3px solid #f59e0b;
+  /* offset puts the outline over the page background rather than the
+     control's own fill, so it keeps >=3:1 contrast against light AND dark
+     buttons (a solid color alone can't hit 3:1 against both #ffffff and #1d4ed8). */
+  outline: 3px solid #0f172a;
+  outline-offset: 3px;
 }
 
 button:disabled {
@@ -264,4 +268,63 @@ button:disabled {
   margin: 0;
   color: #15803d;
   font-size: 28px;
+}
+
+/* ---- high-contrast theme (form.theme === 'high-contrast', CONTRACTS.md 1) ----
+   Pure black/white everywhere instead of mid-tone grays/blues, so every pair
+   below clears WCAG's 4.5:1 text contrast by a wide margin. */
+
+body.theme-high-contrast {
+  background: #ffffff;
+  color: #000000;
+}
+
+body.theme-high-contrast #app {
+  background: #ffffff;
+  color: #000000;
+}
+
+body.theme-high-contrast .progress,
+body.theme-high-contrast .web-message,
+body.theme-high-contrast .choice {
+  background: #ffffff;
+  color: #000000;
+  border: 3px solid #000000;
+}
+
+body.theme-high-contrast .form-title,
+body.theme-high-contrast .success h1,
+body.theme-high-contrast .web-thankyou h1 {
+  color: #000000;
+}
+
+body.theme-high-contrast .primary,
+body.theme-high-contrast .choice.selected {
+  background: #000000;
+  color: #ffffff;
+  border-color: #000000;
+}
+
+body.theme-high-contrast .secondary {
+  background: #ffffff;
+  color: #000000;
+  border: 3px solid #000000;
+}
+
+body.theme-high-contrast button:disabled {
+  background: #ffffff;
+  color: #595959;
+  border-color: #595959;
+}
+
+body.theme-high-contrast .text-input {
+  background: #ffffff;
+  color: #000000;
+  border: 3px solid #000000;
+}
+
+body.theme-high-contrast .error-banner {
+  background: #ffffff;
+  color: #b91c1c;
+  border: 3px solid #b91c1c;
 }

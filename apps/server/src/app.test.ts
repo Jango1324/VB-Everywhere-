@@ -34,6 +34,21 @@ beforeEach(() => {
   app = createApp(db);
 });
 
+describe('GET /health', () => {
+  it('reports ok with uptime and a working db, no auth required', async () => {
+    const res = await request(app).get('/health');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true, uptimeSec: expect.any(Number), db: 'ok' });
+  });
+
+  it('is not rate-limited', async () => {
+    for (let i = 0; i < 15; i++) {
+      const res = await request(app).get('/health');
+      expect(res.status).toBe(200);
+    }
+  });
+});
+
 describe('POST /api/apps', () => {
   it('rejects an invalid FormIR', async () => {
     const res = await request(app).post('/api/apps').send({ version: 1, form: { name: 'x' } });
@@ -312,6 +327,18 @@ describe('security headers and body limits', () => {
     const bigForm: FormIR = { ...validForm, form: { ...validForm.form, description: 'x'.repeat(40_000) } };
     const res = await request(app).post('/api/apps').send(bigForm);
     expect(res.status).toBe(413);
+  });
+});
+
+describe('createApp({ disableRateLimit: true })', () => {
+  it('skips both rate limiters (load-test only, never an env var)', async () => {
+    const noLimitDb = createDb(':memory:');
+    const noLimitApp = createApp(noLimitDb, { disableRateLimit: true });
+
+    for (let i = 0; i < 11; i++) {
+      const res = await request(noLimitApp).post('/api/apps').send(validForm);
+      expect(res.status).toBe(201);
+    }
   });
 });
 

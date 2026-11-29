@@ -1,4 +1,4 @@
-import type { Value } from '@vbe/ir';
+import type { Control, Value } from '@vbe/ir';
 
 export type Channel = 'web' | 'phone' | 'kiosk';
 
@@ -7,6 +7,14 @@ export interface Submission {
   channel: Channel;
   data: Record<string, Value>;
   createdAt: string;
+}
+
+// A column to show/export: one per input control on the form (TextBox,
+// ListBox, CheckBox -- the only control types a submission's data has a key
+// for, docs/EVENTS.md section 5), label is the display header.
+export interface Field {
+  id: string;
+  label: string;
 }
 
 export const channels: Channel[] = [
@@ -57,35 +65,15 @@ export function validateSubmission(
 
   if (!isRecord(data)) return null;
 
+  // Every key/value pair passes through as long as the value is a plain
+  // Value -- which fields actually belong to this form (and their display
+  // labels) is decided later, from the form's own FormIR (see inputFields),
+  // not hardcoded here.
   const safeData: Record<string, Value> = {};
 
   for (const [key, field] of Object.entries(data)) {
     if (!isValue(field)) return null;
-
-    // ponytail: food-bank-specific field filtering
-    // -> upgrade: use verified FormIR metadata.
-    if (
-      key === 'txtHouseholdSize' &&
-      (typeof field === 'number' ||
-        (typeof field === 'string' &&
-          /^\d+$/.test(field)))
-    ) {
-      safeData[key] = field;
-    }
-
-    if (
-      key === 'lstPickupDay' &&
-      (field === 'Mon' || field === 'Wed' || field === 'Fri')
-    ) {
-      safeData[key] = field;
-    }
-
-    if (
-      key === 'chkDelivery' &&
-      typeof field === 'boolean'
-    ) {
-      safeData[key] = field;
-    }
+    safeData[key] = field;
   }
 
   const submission: Submission = {
@@ -158,6 +146,15 @@ export function getOwnerKey(search: string): string | null {
   return new URLSearchParams(search).get('key');
 }
 
+// Removes ?key= from a URL, leaving every other part (path, other query
+// params, hash) untouched. Used right after reading the key out of it, so
+// it never sits in the address bar, browser history, or a shared screenshot.
+export function stripOwnerKeyFromUrl(href: string): string {
+  const url = new URL(href);
+  url.searchParams.delete('key');
+  return url.toString();
+}
+
 // VITE_API_URL always wins when set. Otherwise: the vite dev server (port
 // 5175) has no API of its own, so default to the server's local port; when
 // built and served by the server itself (apps/server/dist via /d/:appId),
@@ -169,6 +166,54 @@ export function resolveApiBase(
 ): string {
   const base = viteApiUrl || (isDev ? 'http://localhost:8787' : origin);
   return base.replace(/\/+$/, '');
+}
+
+const INPUT_TYPES: Control['type'][] = ['TextBox', 'ListBox', 'CheckBox'];
+
+// The form's own input controls, in tabIndex order, id -> display label.
+// Fetched from GET /b/:appId -- this is what decides which submission data
+// keys are shown/exported, and under what header, instead of a hardcoded
+// field list. Any data key with no matching control (of any form) is
+// simply never read by buildCsv/the table, so it's silently ignored.
+export function inputFields(controls: Control[]): Field[] {
+  return controls
+    .filter((c) => INPUT_TYPES.includes(c.type))
+    .slice()
+    .sort((a, b) => a.tabIndex - b.tabIndex)
+    .map((c) => ({ id: c.id, label: c.label }));
+}
+
+// Fallback for when no form is known yet (demo mode, or the bundle fetch
+// hasn't resolved) -- the union of data keys actually seen, label = id.
+export function unionFields(submissions: Submission[]): Field[] {
+  return Array.from(new Set(submissions.flatMap((s) => Object.keys(s.data)))).map((id) => ({ id, label: id }));
+}
+
+function csvField(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+// One row per submission: time, channel, then one column per given field.
+// Caller picks which submissions (e.g. channel-filtered) and fields
+// (inputFields of the current form, or unionFields as a fallback).
+export function buildCsv(submissions: Submission[], fields: Field[]): string {
+  const header = ['Time', 'Channel', ...fields.map((f) => f.label)];
+
+  const rows = submissions.map((s) => [
+    new Date(s.createdAt).toLocaleString(),
+    s.channel,
+    ...fields.map((f) => (f.id in s.data ? String(s.data[f.id]) : '')),
+  ]);
+
+  return [header, ...rows].map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n';
+}
+
+// <form-name>-submissions.csv, with the form name (untrusted FormIR data)
+// cut down to filename-safe characters; falls back to "export" when unknown
+// (e.g. demo mode, or the bundle fetch hasn't resolved yet).
+export function csvFilename(formName: string | null): string {
+  const slug = (formName ?? '').trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return `${slug || 'export'}-submissions.csv`;
 }
 
 export function countSubmissions(

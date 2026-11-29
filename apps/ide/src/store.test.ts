@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { FormIR } from '@vbe/ir';
+import { compile } from '@vbe/compiler';
 import { emptyForm, reducer, type State } from './store';
+import { foodbankFixture } from './fixtures';
 
 function initial(): State {
-  return { ir: emptyForm(), selectedId: null, placing: null, appId: null, ownerKey: null };
+  return { ir: emptyForm(), selectedId: null, placing: null, appId: null, ownerKey: null, codeDraft: '', codeErrors: [] };
 }
 
 describe('store reducer', () => {
@@ -94,5 +96,38 @@ describe('store reducer', () => {
     expect(state.appId).toBe('new-id');
     expect(state.ownerKey).toBe('new-key');
     expect(state.ir.controls).toHaveLength(1);
+  });
+
+  it('setIr seeds codeDraft from the loaded form\'s code (File > Open shows existing code)', () => {
+    const state = reducer(initial(), { type: 'setIr', ir: foodbankFixture, appId: 'a', ownerKey: 'k' });
+    expect(state.codeDraft).toContain('cmdSubmit_Click');
+    expect(state.codeErrors).toEqual([]);
+  });
+
+  it('setCode with a clean compile updates ir.code and clears errors', () => {
+    const source = 'Private Sub cmdSubmit_Click()\n    Submit\nEnd Sub\n';
+    const controls: FormIR['controls'] = [{ id: 'cmdSubmit', type: 'CommandButton', label: 'Submit', tabIndex: 1 }];
+    let state: State = { ...initial(), ir: { ...emptyForm(), controls } };
+
+    state = reducer(state, { type: 'setCode', source, compiled: compile(source, controls) });
+
+    expect(state.codeErrors).toEqual([]);
+    expect(state.codeDraft).toBe(source);
+    expect(state.ir.code?.source).toBe(source);
+    expect(state.ir.code?.ast.handlers).toHaveLength(1);
+  });
+
+  it('setCode with a compile error keeps the draft but leaves ir.code untouched', () => {
+    const goodSource = 'Private Sub cmdSubmit_Click()\n    Submit\nEnd Sub\n';
+    const controls: FormIR['controls'] = [{ id: 'cmdSubmit', type: 'CommandButton', label: 'Submit', tabIndex: 1 }];
+    let state: State = { ...initial(), ir: { ...emptyForm(), controls } };
+    state = reducer(state, { type: 'setCode', source: goodSource, compiled: compile(goodSource, controls) });
+
+    const brokenSource = 'Private Sub cmdSubmit_Click()\n    If True\n    Submit\nEnd Sub\n';
+    state = reducer(state, { type: 'setCode', source: brokenSource, compiled: compile(brokenSource, controls) });
+
+    expect(state.codeErrors.length).toBeGreaterThan(0);
+    expect(state.codeDraft).toBe(brokenSource);
+    expect(state.ir.code?.source).toBe(goodSource);
   });
 });

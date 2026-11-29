@@ -64,19 +64,31 @@
       <section aria-label="Recent submissions">
         <h2>Recent submissions</h2>
 
-        <button id="simulate" type="button">
-          Simulate submission
-        </button>
+        <div class="toolbar">
+          <button id="simulate" type="button">
+            Simulate submission
+          </button>
+
+          <div class="channel-filter" role="group" aria-label="Filter by channel">
+            <button type="button" class="filter-button active" data-filter="all">All</button>
+            <button type="button" class="filter-button" data-filter="web">Web</button>
+            <button type="button" class="filter-button" data-filter="phone">Phone</button>
+            <button type="button" class="filter-button" data-filter="kiosk">Kiosk</button>
+          </div>
+
+          <button id="export-csv" type="button">
+            Export CSV
+          </button>
+        </div>
 
         <p id="empty-state">No submissions yet.</p>
 
         <div class="table-container">
           <table>
             <thead>
-              <tr>
+              <tr id="submissions-head-row">
                 <th scope="col">Time</th>
                 <th scope="col">Channel</th>
-                <th scope="col">Submission data</th>
               </tr>
             </thead>
 

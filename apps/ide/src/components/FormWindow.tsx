@@ -74,7 +74,13 @@ function SelectionHandles({ w, h }: { w: number; h: number }) {
   );
 }
 
-export default function FormWindow() {
+export default function FormWindow({
+  onOpenControl,
+  onOpenForm,
+}: {
+  onOpenControl: (control: Control) => void;
+  onOpenForm: () => void;
+}) {
   const { ir, selectedId, placing, dispatch } = useStore();
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
@@ -132,7 +138,7 @@ export default function FormWindow() {
 
   return (
     <Window title={`${ir.form.name} (Form)`} className="vb-form-window">
-      <div className="vb-canvas" ref={canvasRef} onClick={onCanvasClick}>
+      <div className="vb-canvas" ref={canvasRef} onClick={onCanvasClick} onDoubleClick={onOpenForm}>
         {ir.controls.map((control) => {
           const layout = ir.layout[control.id];
           if (!layout) return null;
@@ -145,6 +151,10 @@ export default function FormWindow() {
               style={{ left: layout.x, top: layout.y, width: layout.w, height: layout.h }}
               onMouseDown={(e) => onControlMouseDown(e, control)}
               onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onOpenControl(control);
+              }}
             >
               <div className="vb-ctl-inner">
                 <ControlBody control={control} />

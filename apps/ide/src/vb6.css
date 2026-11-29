@@ -534,3 +534,121 @@ body {
   margin: 0 0 10px;
   user-select: all;
 }
+
+/* ---- File > New from template... ---- */
+
+.vb-template-dialog {
+  width: 300px;
+}
+
+.vb-template-list {
+  height: 110px;
+  margin-bottom: 10px;
+  overflow-y: auto;
+  background: #fff;
+}
+
+.vb-template-item {
+  padding: 3px 6px;
+  cursor: default;
+}
+
+.vb-template-item.selected {
+  background: #000080;
+  color: #fff;
+}
+
+.vb-template-errors {
+  margin-bottom: 10px;
+}
+
+/* ---- Code window (View > Code, F7) ---- */
+
+.vb-code-window {
+  flex: 1;
+  min-width: 0;
+}
+
+.vb-code-window .vb-window-body {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  gap: 4px;
+}
+
+.vb-code-toolbar {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+
+.vb-code-toolbar select {
+  font-family: inherit;
+  font-size: 11px;
+  flex: 1;
+}
+
+.vb-code-area {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  background: #fff;
+}
+
+.vb-code-gutter {
+  flex: none;
+  width: 32px;
+  overflow: hidden;
+  text-align: right;
+  padding: 2px 4px 2px 0;
+  background: #e8e8e8;
+  color: #808080;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 16px;
+  user-select: none;
+}
+
+.vb-code-textarea {
+  flex: 1;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 2px 4px;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: pre;
+  overflow: auto;
+}
+
+.vb-code-errors {
+  flex: none;
+  max-height: 90px;
+  overflow-y: auto;
+  background: #fff;
+  border-top: 1px solid #808080;
+}
+
+.vb-code-errors-title {
+  font-weight: bold;
+  padding: 2px 4px;
+  background: #e8e8e8;
+}
+
+.vb-code-errors ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vb-code-errors li {
+  padding: 2px 6px;
+  cursor: pointer;
+  color: #c00000;
+}
+
+.vb-code-errors li:hover {
+  background: #000080;
+  color: #fff;
+}

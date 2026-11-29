@@ -4,12 +4,17 @@
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { FormIR, Value } from '@vbe/ir';
 import type { Db } from './db.ts';
 import { validateFormIR } from './schema.ts';
 import { signBundle } from './signing.ts';
 import { validateSubmission, encodeForStorage, decodeFromStorage } from './submission.ts';
 import { publishSubmission, subscribeSubmissions, type SubmissionPayload } from './sse.ts';
+import { verifyTwilioSignature } from './twilioAuth.ts';
+import { handleVoice, type CallRow, type TwilioParams } from './voice.ts';
 
 type Channel = SubmissionPayload['channel'];
 const CHANNELS: Channel[] = ['web', 'phone', 'kiosk'];
@@ -34,6 +39,36 @@ export function createApp(db: Db) {
 
   function getAppRow(appId: string): AppRow | undefined {
     return db.prepare('SELECT id, ir, createdAt FROM apps WHERE id = ?').get(appId) as AppRow | undefined;
+  }
+
+  // Shared by POST /api/apps/:appId/submissions and POST /voice/:appId so the
+  // store+encrypt+SSE-publish path never drifts between channels (CLAUDE.md section 1).
+  function storeSubmission(appId: string, ir: FormIR, channel: Channel, data: Record<string, Value>): SubmissionPayload {
+    const createdAt = new Date().toISOString();
+    const stored = encodeForStorage(ir, data);
+    const info = db
+      .prepare('INSERT INTO submissions (appId, channel, data, createdAt) VALUES (?, ?, ?, ?)')
+      .run(appId, channel, JSON.stringify(stored), createdAt);
+    const submission: SubmissionPayload = { id: Number(info.lastInsertRowid), channel, data, createdAt };
+    publishSubmission(appId, submission);
+    return submission;
+  }
+
+  function getCallRow(callSid: string): CallRow | undefined {
+    return db.prepare('SELECT callSid, appId, saved, controlIndex, noInputCount FROM calls WHERE callSid = ?').get(callSid) as
+      | CallRow
+      | undefined;
+  }
+
+  function upsertCallRow(row: CallRow): void {
+    db.prepare(
+      `INSERT INTO calls (callSid, appId, saved, controlIndex, noInputCount) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(callSid) DO UPDATE SET saved = excluded.saved, controlIndex = excluded.controlIndex, noInputCount = excluded.noInputCount`,
+    ).run(row.callSid, row.appId, row.saved, row.controlIndex, row.noInputCount);
+  }
+
+  function deleteCallRow(callSid: string): void {
+    db.prepare('DELETE FROM calls WHERE callSid = ?').run(callSid);
   }
 
   app.post('/api/apps', (req, res) => {
@@ -73,15 +108,29 @@ export function createApp(db: Db) {
     const result = validateSubmission(ir, data as Record<string, unknown>);
     if (!result.ok) return res.status(400).json({ error: result.error });
 
-    const createdAt = new Date().toISOString();
-    const stored = encodeForStorage(ir, result.data);
-    const info = db
-      .prepare('INSERT INTO submissions (appId, channel, data, createdAt) VALUES (?, ?, ?, ?)')
-      .run(req.params.appId, channel, JSON.stringify(stored), createdAt);
-
-    const submission: SubmissionPayload = { id: Number(info.lastInsertRowid), channel, data: result.data, createdAt };
-    publishSubmission(req.params.appId, submission);
+    const submission = storeSubmission(req.params.appId, ir, channel, result.data);
     res.status(201).json(submission);
+  });
+
+  app.post('/voice/:appId', express.urlencoded({ extended: false }), (req, res) => {
+    if (!verifyTwilioSignature(req)) return res.status(403).send('Forbidden');
+
+    const row = getAppRow(req.params.appId);
+    if (!row) return res.status(404).json({ error: 'app not found' });
+
+    const params = req.body as TwilioParams;
+    if (!params.CallSid) return res.status(400).send('CallSid required');
+
+    const ir = JSON.parse(row.ir) as FormIR;
+    const existing = getCallRow(params.CallSid);
+    const result = handleVoice(req.params.appId, ir, params, existing);
+
+    if (result.row) upsertCallRow(result.row);
+    else deleteCallRow(params.CallSid);
+
+    if (result.submission) storeSubmission(req.params.appId, ir, 'phone', result.submission);
+
+    res.type('text/xml').send(result.twiml);
   });
 
   app.get('/api/apps/:appId/submissions', (req, res) => {
@@ -119,6 +168,14 @@ export function createApp(db: Db) {
     });
     req.on('close', unsubscribe);
   });
+
+  // Serves the kiosk SPA at /k/:appId once Teammate 3 has built it (apps/kiosk owns its own
+  // reading of :appId from the URL). Absent until then -- no route registered.
+  const kioskDist = fileURLToPath(new URL('../../kiosk/dist', import.meta.url));
+  if (existsSync(kioskDist)) {
+    app.use('/k/:appId', express.static(kioskDist));
+    app.get('/k/:appId', (req, res) => res.sendFile(path.join(kioskDist, 'index.html')));
+  }
 
   app.use((req, res) => res.status(404).json({ error: 'not found' }));
 

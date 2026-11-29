@@ -24,6 +24,13 @@ export function createDb(path?: string): Db {
       data TEXT NOT NULL,
       createdAt TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS calls (
+      callSid TEXT PRIMARY KEY,
+      appId TEXT NOT NULL REFERENCES apps(id),
+      saved TEXT NOT NULL,
+      controlIndex INTEGER NOT NULL,
+      noInputCount INTEGER NOT NULL
+    );
   `);
 
   return db;

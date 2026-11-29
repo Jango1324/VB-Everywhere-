@@ -17,10 +17,20 @@ RUN if [ -z "$VITE_BUNDLE_PUBLIC_KEY" ]; then \
     fi
 ENV VITE_BUNDLE_PUBLIC_KEY=$VITE_BUNDLE_PUBLIC_KEY
 
+# npm workspaces needs every workspace's package.json present before `npm ci`
+# can link @vbe/* deps; copying only root package.json here would make npm ci
+# skip installing each workspace's own dependencies.
 COPY package.json package-lock.json ./
-COPY packages ./packages
-COPY apps ./apps
+COPY packages/ir/package.json ./packages/ir/package.json
+COPY packages/compiler/package.json ./packages/compiler/package.json
+COPY packages/runtime-adapter/package.json ./packages/runtime-adapter/package.json
+COPY packages/runtime-ref/package.json ./packages/runtime-ref/package.json
+COPY apps/ide/package.json ./apps/ide/package.json
+COPY apps/server/package.json ./apps/server/package.json
+COPY apps/kiosk/package.json ./apps/kiosk/package.json
+COPY apps/dashboard/package.json ./apps/dashboard/package.json
 RUN npm ci
+COPY . .
 RUN npm run build
 
 ENV NODE_ENV=production

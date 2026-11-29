@@ -13,13 +13,13 @@ afterEach(() => {
 describe('makeApp', () => {
   it('posts the FormIR to VITE_API_URL and returns the parsed result', async () => {
     import.meta.env.VITE_API_URL = 'http://example.test';
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ appId: 'a1', kioskUrl: 'http://example.test/b/a1', phoneNumber: null }), { status: 200 }));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ appId: 'a1', kioskUrl: 'http://example.test/k/a1', webUrl: 'http://example.test/a/a1', phoneNumber: null }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await makeApp(ir);
 
     expect(fetchMock).toHaveBeenCalledWith('http://example.test/api/apps', expect.objectContaining({ method: 'POST' }));
-    expect(result).toEqual({ appId: 'a1', kioskUrl: 'http://example.test/b/a1', phoneNumber: null });
+    expect(result).toEqual({ appId: 'a1', kioskUrl: 'http://example.test/k/a1', webUrl: 'http://example.test/a/a1', phoneNumber: null });
   });
 
   it('throws the server-provided error message on a non-ok response', async () => {
@@ -38,13 +38,13 @@ describe('makeApp', () => {
 
   it('PUTs to the existing appId when one is given', async () => {
     import.meta.env.VITE_API_URL = 'http://example.test';
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ appId: 'a1', kioskUrl: 'http://example.test/b/a1', phoneNumber: null }), { status: 200 }));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ appId: 'a1', kioskUrl: 'http://example.test/k/a1', webUrl: 'http://example.test/a/a1', phoneNumber: null }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
     const result = await makeApp(ir, 'a1');
 
     expect(fetchMock).toHaveBeenCalledWith('http://example.test/api/apps/a1', expect.objectContaining({ method: 'PUT' }));
-    expect(result).toEqual({ appId: 'a1', kioskUrl: 'http://example.test/b/a1', phoneNumber: null });
+    expect(result).toEqual({ appId: 'a1', kioskUrl: 'http://example.test/k/a1', webUrl: 'http://example.test/a/a1', phoneNumber: null });
   });
 
   it('falls back to POST when the given appId 404s (server db was reset)', async () => {

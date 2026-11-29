@@ -17,6 +17,12 @@ describe('store reducer', () => {
     expect(state.ir.layout[control.id]).toMatchObject({ x: 16, y: 24 });
   });
 
+  it('place leaves appId alone, so a later Make still PUTs to the same app', () => {
+    const state = reducer({ ...initial(), appId: 'app-123' }, { type: 'place', controlType: 'Label', x: 0, y: 0 });
+
+    expect(state.appId).toBe('app-123');
+  });
+
   it('place keeps control ids unique across types with the same prefix count', () => {
     let state = initial();
     state = reducer(state, { type: 'place', controlType: 'TextBox', x: 0, y: 0 });

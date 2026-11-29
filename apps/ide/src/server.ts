@@ -10,6 +10,7 @@ const DEFAULT_API_URL = 'http://localhost:8787';
 export interface MakeAppResult {
   appId: string;
   kioskUrl: string;
+  webUrl: string;
   phoneNumber: string | null;
 }
 

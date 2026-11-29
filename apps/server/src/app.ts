@@ -77,9 +77,11 @@ export function createApp(db: Db) {
   // Shared by POST (new app) and PUT (update) so the response shape can
   // never drift between "make" and "re-make" of the same form.
   function makeResult(appId: string) {
-    const kioskUrl = `${process.env.PUBLIC_BASE_URL ?? 'http://localhost:8787'}/k/${appId}`;
+    const base = process.env.PUBLIC_BASE_URL ?? 'http://localhost:8787';
+    const kioskUrl = `${base}/k/${appId}`;
+    const webUrl = `${base}/a/${appId}`;
     const phoneNumber = process.env.PHONE_NUMBER ?? null;
-    return { appId, kioskUrl, phoneNumber };
+    return { appId, kioskUrl, webUrl, phoneNumber };
   }
 
   app.post('/api/apps', (req, res) => {
@@ -193,12 +195,16 @@ export function createApp(db: Db) {
     req.on('close', unsubscribe);
   });
 
-  // Serves the kiosk SPA at /k/:appId once Teammate 3 has built it (apps/kiosk owns its own
-  // reading of :appId from the URL). Absent until then -- no route registered.
+  // Serves the kiosk SPA at /k/:appId (kiosk mode) and /a/:appId (web mode) once
+  // Teammate 3 has built it -- same build both paths, apps/kiosk tells the two
+  // apart from the URL itself, so the engine/validation never drifts between
+  // channels (CLAUDE.md section 1). Absent until built -- no route registered.
   const kioskDist = fileURLToPath(new URL('../../kiosk/dist', import.meta.url));
   if (existsSync(kioskDist)) {
     app.use('/k/:appId', express.static(kioskDist));
     app.get('/k/:appId', (req, res) => res.sendFile(path.join(kioskDist, 'index.html')));
+    app.use('/a/:appId', express.static(kioskDist));
+    app.get('/a/:appId', (req, res) => res.sendFile(path.join(kioskDist, 'index.html')));
   }
 
   // Serves the dashboard SPA at /d/:appId (same pattern as the kiosk above),

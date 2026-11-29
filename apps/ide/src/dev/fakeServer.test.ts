@@ -7,10 +7,11 @@ function formWithName(name: string): FormIR {
 }
 
 describe('fakeMakeApp', () => {
-  it('returns an appId derived from the form name and a kioskUrl built from it', async () => {
+  it('returns an appId derived from the form name and kioskUrl/webUrl built from it', async () => {
     const result = await fakeMakeApp(formWithName('Food Bank'));
     expect(result.appId).toContain('food-bank');
     expect(result.kioskUrl).toContain(result.appId);
+    expect(result.webUrl).toContain(result.appId);
   });
 
   it('rejects a blank form name like a real validation error would', async () => {

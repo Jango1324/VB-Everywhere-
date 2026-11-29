@@ -1,6 +1,8 @@
 import { createPublicKey, verify as cryptoVerify } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import type { FormIR } from '@vbe/ir';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -37,11 +39,12 @@ describe('POST /api/apps', () => {
     expect(res.body.error).toBeTypeOf('string');
   });
 
-  it('stores a valid FormIR and returns appId/kioskUrl/phoneNumber', async () => {
+  it('stores a valid FormIR and returns appId/kioskUrl/webUrl/phoneNumber', async () => {
     const res = await request(app).post('/api/apps').send(validForm);
     expect(res.status).toBe(201);
     expect(res.body.appId).toBeTypeOf('string');
     expect(res.body.kioskUrl).toBe(`http://localhost:8787/k/${res.body.appId}`);
+    expect(res.body.webUrl).toBe(`http://localhost:8787/a/${res.body.appId}`);
     expect(res.body.phoneNumber).toBeNull();
   });
 });
@@ -72,7 +75,12 @@ describe('PUT /api/apps/:appId', () => {
     const res = await request(app).put(`/api/apps/${appId}`).send(updatedForm);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ appId, kioskUrl: `http://localhost:8787/k/${appId}`, phoneNumber: null });
+    expect(res.body).toEqual({
+      appId,
+      kioskUrl: `http://localhost:8787/k/${appId}`,
+      webUrl: `http://localhost:8787/a/${appId}`,
+      phoneNumber: null,
+    });
 
     const bundle = await request(app).get(`/b/${appId}`);
     expect(bundle.body.form.form.caption).toBe('Food Bank Sign-Up v2');
@@ -197,5 +205,27 @@ describe('GET /api/apps/:appId/stream', () => {
     const text = await received;
     expect(text).toContain('Ana');
     server.close();
+  });
+});
+
+describe('GET /a/:appId (web mode) vs GET /k/:appId (kiosk mode)', () => {
+  // Skipped unless apps/kiosk has actually been built (npm run build -w @vbe/kiosk)
+  // -- dist/ is gitignored and CI doesn't build the front-end apps before `npm test`,
+  // same as why the routes themselves are only registered when the dist exists.
+  const kioskDist = fileURLToPath(new URL('../../kiosk/dist', import.meta.url));
+
+  it.skipIf(!existsSync(kioskDist))('serves the same kiosk build at both URLs so web vs. kiosk mode is a client-side choice', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const appId = created.body.appId as string;
+
+    // express.static 301s a bare "/a/:appId" to add the trailing slash before
+    // it'll serve the directory's index.html -- same as "/k/:appId" already
+    // does -- so follow it like a browser would.
+    const web = await request(app).get(`/a/${appId}`).redirects(1);
+    const kiosk = await request(app).get(`/k/${appId}`).redirects(1);
+
+    expect(web.status).toBe(200);
+    expect(kiosk.status).toBe(200);
+    expect(web.text).toBe(kiosk.text);
   });
 });

@@ -1,7 +1,15 @@
 import { useEffect, useRef } from 'react';
 import type { Control } from '@vbe/ir';
-import { useStore } from '../store';
+import { GRID, useStore } from '../store';
 import Window from './Window';
+
+// Keeps a dragged control's whole box inside the canvas, snapped so the
+// clamp survives the reducer's own snap(x)/snap(y) without pushing back out.
+export function clampToCanvas(x: number, y: number, w: number, h: number, canvasW: number, canvasH: number) {
+  const maxX = Math.max(0, Math.floor((canvasW - w) / GRID) * GRID);
+  const maxY = Math.max(0, Math.floor((canvasH - h) / GRID) * GRID);
+  return { x: Math.min(Math.max(0, x), maxX), y: Math.min(Math.max(0, y), maxY) };
+}
 
 // Every control renders as a plain, non-interactive visual (no real
 // <button>/<input>) -- a native disabled form element eats its own mouse
@@ -76,7 +84,17 @@ export default function FormWindow() {
       const drag = dragRef.current;
       if (!drag || !canvasRef.current) return;
       const rect = canvasRef.current.getBoundingClientRect();
-      dispatch({ type: 'move', id: drag.id, x: e.clientX - rect.left - drag.offsetX, y: e.clientY - rect.top - drag.offsetY });
+      const layout = ir.layout[drag.id];
+      if (!layout) return;
+      const { x, y } = clampToCanvas(
+        e.clientX - rect.left - drag.offsetX,
+        e.clientY - rect.top - drag.offsetY,
+        layout.w,
+        layout.h,
+        rect.width,
+        rect.height,
+      );
+      dispatch({ type: 'move', id: drag.id, x, y });
     }
     function onUp() {
       dragRef.current = null;
@@ -87,7 +105,7 @@ export default function FormWindow() {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [dispatch]);
+  }, [dispatch, ir]);
 
   function onCanvasClick(e: React.MouseEvent) {
     if (!canvasRef.current) return;

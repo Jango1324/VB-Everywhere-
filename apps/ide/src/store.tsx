@@ -1,7 +1,7 @@
 import { createContext, useContext, useReducer, type ReactNode } from 'react';
 import type { Control, ControlType, FormIR } from '@vbe/ir';
 
-const GRID = 8;
+export const GRID = 8;
 export function snap(n: number): number {
   return Math.round(n / GRID) * GRID;
 }
@@ -101,6 +101,7 @@ export function reducer(state: State, action: Action): State {
         ...defaultsFor(action.controlType),
       };
       return {
+        ...state,
         ir: {
           ...state.ir,
           controls: [...state.ir.controls, control],

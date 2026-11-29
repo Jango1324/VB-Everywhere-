@@ -47,9 +47,10 @@ flowchart LR
 - **PII at rest**: any control marked `pii: true` is encrypted AES-256-GCM before it touches SQLite, and is never logged or sent to the AI draft endpoint.
 - **Phone webhook integrity**: `POST /voice/:appId` verifies the Twilio request signature before acting on it (toggle-off only via an explicit dev-only flag, never in a real deploy).
 - **Owner keys**: a random 32-byte key returned once by `POST /api/apps`; the server stores only its SHA-256 hash and compares it constant-time (`timingSafeEqual`) on every 🔒 route.
-- **Rate limits**: 10/min/IP on `POST /api/apps`, 30/min/IP on submissions.
+- **Rate limits**: 10/min/IP on `POST /api/apps`, 20/min/IP on `PUT /api/apps/:appId`, 30/min/IP on submissions.
 - **Hardening on every route**: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` headers, and a 32kb body limit (`413` over that).
 - Untrusted input is never executed as code: AI-drafted VB must compile with zero errors before the IDE will load it, and the interpreter never uses `eval`/`new Function`/`innerHTML` on user or AI content.
+- Full threat model, `npm audit` results, and known limitations: `docs/SECURITY.md`.
 
 ## Performance & scaling
 
@@ -114,7 +115,7 @@ apps/kiosk/              kiosk + web SPA (same build, /k/ vs /a/)               
 apps/dashboard/          live submissions, /d/:appId                                (Teammate 3)
 templates/               foodbank.vbf, clinic.vbf, school.vbf                       (Teammate 3)
 pitch/                                                                              (Teammate 4)
-docs/                    CONTRACTS.md, EVENTS.md, PERFORMANCE.md                     (lead)
+docs/                    CONTRACTS.md, EVENTS.md, PERFORMANCE.md, SECURITY.md         (lead)
 ```
 
 See `CLAUDE.md` / `AGENTS.md` for the full ownership and contribution rules.

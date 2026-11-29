@@ -64,6 +64,12 @@ export function createApp(db: Db, options: CreateAppOptions = {}) {
   const submissionLimiter = options.disableRateLimit
     ? noop
     : createRateLimiter({ windowMs: 60_000, max: 30, message: 'too many submissions, try again in a minute' });
+  // Same category as createAppLimiter (a public write, pre-claim no key is
+  // needed at all) -- without this an unauthenticated caller could hammer
+  // SQLite or race the claim step with no limit (security review finding).
+  const updateAppLimiter = options.disableRateLimit
+    ? noop
+    : createRateLimiter({ windowMs: 60_000, max: 20, message: 'too many updates, try again in a minute' });
 
   function getAppRow(appId: string): AppRow | undefined {
     return db.prepare('SELECT id, ir, createdAt, ownerKeyHash FROM apps WHERE id = ?').get(appId) as AppRow | undefined;
@@ -153,7 +159,7 @@ export function createApp(db: Db, options: CreateAppOptions = {}) {
   // dashboard stay on the one app instead of forking into three (docs/CONTRACTS.md 5).
   // An app made before owner keys existed has no ownerKeyHash yet -- the
   // first PUT claims it: no key required, and the new key is returned once.
-  app.put('/api/apps/:appId', (req, res) => {
+  app.put('/api/apps/:appId', updateAppLimiter, (req, res) => {
     const row = getAppRow(req.params.appId);
     if (!row) return res.status(404).json({ error: 'app not found' });
 

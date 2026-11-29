@@ -90,7 +90,7 @@ On the first failure it returns `{type:'msgbox', text: ...}` and does **not** su
 |---|---|---|
 | GET | `/health` | `{ ok, uptimeSec, db: "ok" \| "error" }` — runs a trivial `SELECT 1` against SQLite. No auth, not rate-limited (so a load balancer/uptime check always gets through). |
 | POST | `/api/apps` | `FormIR` in → signs + stores → `{ appId, kioskUrl, webUrl, phoneNumber, ownerKey }` |
-| PUT | `/api/apps/:appId` 🔒 | `FormIR` in → validates, replaces the stored form (keeps existing submissions) → `{ appId, kioskUrl, webUrl, phoneNumber }`; `404 { error }` if unknown, `401 { error }` without the owner key. Lets a re-Make of an already-made form keep its one `appId` across web/phone/kiosk instead of forking into three. |
+| PUT | `/api/apps/:appId` 🔒 | `FormIR` in → validates, replaces the stored form (keeps existing submissions) → `{ appId, kioskUrl, webUrl, phoneNumber }`; `404 { error }` if unknown, `401 { error }` without the owner key. Lets a re-Make of an already-made form keep its one `appId` across web/phone/kiosk instead of forking into three. Rate-limited: 20/min per IP. |
 | GET | `/b/:appId` | Signed bundle (web + kiosk) |
 | GET | `/k/:appId` | Kiosk mode: the kiosk SPA, one question per screen, big buttons, auto-reset after Thank You, submissions tagged `kiosk` |
 | GET | `/a/:appId` | Web mode: the **same** kiosk SPA build, serving the same engine/signature-check/validation -- the app tells the two apart from the URL (`/a/` vs `/k/`) and renders all fields on one normal-size scrolling page with a single Submit button, no auto-reset, submissions tagged `web` |
@@ -113,4 +113,4 @@ No key, or the wrong key, on a 🔒 route → `401 { error }`.
 
 **Claiming an app made before this existed:** an app's `ownerKeyHash` is `NULL` until claimed. The *first* `PUT /api/apps/:appId` on such an app needs **no** key and succeeds, generating a fresh `ownerKey` and returning it once in the response (same field as `POST`). Every PUT after that requires the key like normal. This is how the existing demo `appId` keeps working after this change ships -- the next re-Make claims it.
 
-**Other hardening on every route:** standard security response headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), a 32kb JSON/form body limit (`413` over that), and a 10/min-per-IP limit on `POST /api/apps`. None of this ever logs PII or an owner key.
+**Other hardening on every route:** standard security response headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), a 32kb JSON/form body limit (`413` over that), and a 10/min-per-IP limit on `POST /api/apps`. None of this ever logs PII or an owner key. See `docs/SECURITY.md` for the full threat model.

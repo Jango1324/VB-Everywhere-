@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0"
+    />
+
+    <meta name="theme-color" content="#172033" />
+
+    <title>VB Everywhere - Dashboard</title>
+
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+
+  <body>
+    <main id="app">
+      <header>
+        <h1>VB Everywhere</h1>
+        <p>Live Submission Dashboard</p>
+
+        <p id="connection-status" role="status">
+          Demo mode - Server not connected
+        </p>
+      </header>
+
+      <section aria-label="Submission statistics">
+        <div class="stats">
+          <article class="stat">
+            <h2>Total submissions</h2>
+            <strong id="total-count">0</strong>
+          </article>
+
+          <article class="stat">
+            <h2>Web</h2>
+            <strong id="web-count">0</strong>
+          </article>
+
+          <article class="stat">
+            <h2>Phone</h2>
+            <strong id="phone-count">0</strong>
+          </article>
+
+          <article class="stat">
+            <h2>Kiosk</h2>
+            <strong id="kiosk-count">0</strong>
+          </article>
+        </div>
+      </section>
+
+      <section aria-label="Recent submissions">
+        <h2>Recent submissions</h2>
+
+        <button id="simulate" type="button">
+          Simulate submission
+        </button>
+
+        <p id="empty-state">No submissions yet.</p>
+
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Channel</th>
+                <th scope="col">Submission data</th>
+              </tr>
+            </thead>
+
+            <tbody id="submissions"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <noscript>Please enable JavaScript.</noscript>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

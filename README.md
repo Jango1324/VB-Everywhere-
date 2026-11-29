@@ -29,9 +29,9 @@ flowchart LR
     end
 
     Server --> Engines
-    Engines -->|Effect[]| Web["Web /a/:appId"]
-    Engines -->|Effect[]| Kiosk["Kiosk /k/:appId"]
-    Engines -->|Effect[]| Voice["Phone webhook /voice/:appId"]
+    Engines -->|effects| Web["Web /a/:appId"]
+    Engines -->|effects| Kiosk["Kiosk /k/:appId"]
+    Engines -->|effects| Voice["Phone webhook /voice/:appId"]
 
     Twilio["Twilio"] <--> Voice
     Server -->|submissions| SQLite[("SQLite")]

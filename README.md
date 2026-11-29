@@ -16,6 +16,8 @@ Old phones and old form-filling (paper sign-up sheets, phone-tree menus) lock ou
    - **Kiosk** — `/k/:appId`, one question per screen, huge type, QR code so an old phone can scan in and fill it out locked-down.
 4. Every submission — web, phone, or kiosk — lands in one **live dashboard** (`/d/:appId`) over Server-Sent Events, with CSV export and per-channel filtering, unlocked with the owner key returned once at Make time.
 
+**Live:** https://vb-everywhere-production.up.railway.app/ide · **Call:** (888) 641-7266
+
 ## Architecture
 
 ```mermaid

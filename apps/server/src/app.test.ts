@@ -140,6 +140,19 @@ describe('PUT /api/apps/:appId', () => {
     expect(list.body).toHaveLength(1);
   });
 
+  it('429s the 21st update within a minute from the same IP (security review: PUT was unrated)', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const appId = created.body.appId as string;
+    const ownerKey = created.body.ownerKey as string;
+
+    for (let i = 0; i < 20; i++) {
+      const res = await request(app).put(`/api/apps/${appId}`).set('X-Owner-Key', ownerKey).send(validForm);
+      expect(res.status).toBe(200);
+    }
+    const res = await request(app).put(`/api/apps/${appId}`).set('X-Owner-Key', ownerKey).send(validForm);
+    expect(res.status).toBe(429);
+  });
+
   it('claims an app made before owner keys existed: no key needed, and the new key is returned once', async () => {
     const created = await request(app).post('/api/apps').send(validForm);
     const appId = created.body.appId as string;

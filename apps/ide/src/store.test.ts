@@ -3,7 +3,7 @@ import type { FormIR } from '@vbe/ir';
 import { emptyForm, reducer, type State } from './store';
 
 function initial(): State {
-  return { ir: emptyForm(), selectedId: null, placing: null, appId: null };
+  return { ir: emptyForm(), selectedId: null, placing: null, appId: null, ownerKey: null };
 }
 
 describe('store reducer', () => {
@@ -70,26 +70,29 @@ describe('store reducer', () => {
       layout: { txtName: { x: 20, y: 20, w: 240, h: 24 } },
     };
 
-    let state: State = { ...initial(), selectedId: 'whatever', placing: 'Label', appId: 'old-id' };
-    state = reducer(state, { type: 'setIr', ir: fixture, appId: 'restored-id' });
+    let state: State = { ...initial(), selectedId: 'whatever', placing: 'Label', appId: 'old-id', ownerKey: 'old-key' };
+    state = reducer(state, { type: 'setIr', ir: fixture, appId: 'restored-id', ownerKey: 'restored-key' });
 
     expect(state.ir).toBe(fixture);
     expect(state.selectedId).toBeNull();
     expect(state.placing).toBeNull();
     expect(state.appId).toBe('restored-id');
+    expect(state.ownerKey).toBe('restored-key');
   });
 
-  it('setIr with a null appId clears it (File > New)', () => {
-    let state: State = { ...initial(), appId: 'old-id' };
-    state = reducer(state, { type: 'setIr', ir: emptyForm(), appId: null });
+  it('setIr with a null appId/ownerKey clears them (File > New)', () => {
+    let state: State = { ...initial(), appId: 'old-id', ownerKey: 'old-key' };
+    state = reducer(state, { type: 'setIr', ir: emptyForm(), appId: null, ownerKey: null });
     expect(state.appId).toBeNull();
+    expect(state.ownerKey).toBeNull();
   });
 
-  it('setAppId updates just the appId, leaving the rest of the state alone', () => {
+  it('setAppId updates the appId and ownerKey, leaving the rest of the state alone', () => {
     let state = reducer(initial(), { type: 'place', controlType: 'TextBox', x: 0, y: 0 });
-    state = reducer(state, { type: 'setAppId', appId: 'new-id' });
+    state = reducer(state, { type: 'setAppId', appId: 'new-id', ownerKey: 'new-key' });
 
     expect(state.appId).toBe('new-id');
+    expect(state.ownerKey).toBe('new-key');
     expect(state.ir.controls).toHaveLength(1);
   });
 });

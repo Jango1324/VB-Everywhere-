@@ -4,6 +4,7 @@ import {
   parseSubmission,
   countSubmissions,
   getAppId,
+  getOwnerKey,
   resolveApiBase,
 } from './submissions';
 
@@ -157,6 +158,16 @@ describe('getAppId', () => {
 
   it('returns null with no app id anywhere', () => {
     expect(getAppId('/', '')).toBeNull();
+  });
+});
+
+describe('getOwnerKey', () => {
+  it('reads ?key= from the URL', () => {
+    expect(getOwnerKey('?key=secret-key')).toBe('secret-key');
+  });
+
+  it('returns null with no key in the URL', () => {
+    expect(getOwnerKey('')).toBeNull();
   });
 });
 

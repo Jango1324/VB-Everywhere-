@@ -88,14 +88,28 @@ On the first failure it returns `{type:'msgbox', text: ...}` and does **not** su
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/api/apps` | `FormIR` in → signs + stores → `{ appId, kioskUrl, webUrl, phoneNumber }` |
-| PUT | `/api/apps/:appId` | `FormIR` in → validates, replaces the stored form (keeps existing submissions) → `{ appId, kioskUrl, webUrl, phoneNumber }`; `404 { error }` if unknown. Lets a re-Make of an already-made form keep its one `appId` across web/phone/kiosk instead of forking into three. |
+| POST | `/api/apps` | `FormIR` in → signs + stores → `{ appId, kioskUrl, webUrl, phoneNumber, ownerKey }` |
+| PUT | `/api/apps/:appId` 🔒 | `FormIR` in → validates, replaces the stored form (keeps existing submissions) → `{ appId, kioskUrl, webUrl, phoneNumber }`; `404 { error }` if unknown, `401 { error }` without the owner key. Lets a re-Make of an already-made form keep its one `appId` across web/phone/kiosk instead of forking into three. |
 | GET | `/b/:appId` | Signed bundle (web + kiosk) |
 | GET | `/k/:appId` | Kiosk mode: the kiosk SPA, one question per screen, big buttons, auto-reset after Thank You, submissions tagged `kiosk` |
 | GET | `/a/:appId` | Web mode: the **same** kiosk SPA build, serving the same engine/signature-check/validation -- the app tells the two apart from the URL (`/a/` vs `/k/`) and renders all fields on one normal-size scrolling page with a single Submit button, no auto-reset, submissions tagged `web` |
 | POST | `/voice/:appId` | Phone webhook; verifies carrier signature; one runtime step → what to say next |
-| POST | `/api/apps/:appId/submissions` | Store a submission tagged `web` / `phone` / `kiosk` |
-| GET | `/api/apps/:appId/stream` | Server-sent events of new submissions |
+| POST | `/api/apps/:appId/submissions` | Store a submission tagged `web` / `phone` / `kiosk`. Rate-limited: 30/min per IP. |
+| GET | `/api/apps/:appId/submissions` 🔒 | List stored submissions, pii decrypted |
+| GET | `/api/apps/:appId/stream` 🔒 | Server-sent events of new submissions |
 | POST | `/api/ai/draft` | Description → VB source (the IDE must compile it before loading it) |
 
 The IDE reads the server URL from `import.meta.env.VITE_API_URL`. "Make Web App" shows `webUrl`; "Make Kiosk" shows `kioskUrl` + a QR code.
+
+### 5.1 Owner keys (security pack)
+
+🔒 routes above require an **owner key**: a random 32-byte, base64url string, handed to the caller once by `POST /api/apps` as `ownerKey` in the response body. The server never stores the key itself, only `sha256(ownerKey)`, and compares it constant-time. Send it as either:
+
+- header `X-Owner-Key: <key>` (the IDE's normal path), or
+- query param `?key=<key>` (the only option for the dashboard page and its `EventSource`, which can't set headers).
+
+No key, or the wrong key, on a 🔒 route → `401 { error }`.
+
+**Claiming an app made before this existed:** an app's `ownerKeyHash` is `NULL` until claimed. The *first* `PUT /api/apps/:appId` on such an app needs **no** key and succeeds, generating a fresh `ownerKey` and returning it once in the response (same field as `POST`). Every PUT after that requires the key like normal. This is how the existing demo `appId` keeps working after this change ships -- the next re-Make claims it.
+
+**Other hardening on every route:** standard security response headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), a 32kb JSON/form body limit (`413` over that), and a 10/min-per-IP limit on `POST /api/apps`. None of this ever logs PII or an owner key.

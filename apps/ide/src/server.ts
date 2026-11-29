@@ -12,15 +12,27 @@ export interface MakeAppResult {
   kioskUrl: string;
   webUrl: string;
   phoneNumber: string | null;
+  // Only present on the response that first creates/claims the app
+  // (docs/CONTRACTS.md 5.1) -- store it, it's never sent back by the server.
+  ownerKey?: string;
 }
 
 function apiUrl(): string {
   return import.meta.env.VITE_API_URL || DEFAULT_API_URL;
 }
 
-async function send(method: 'POST' | 'PUT', url: string, ir: FormIR): Promise<Response> {
+// Dashboard link for a Make result dialog, same base as the API itself
+// (the server serves the dashboard at /d/:appId -- docs/CONTRACTS.md 5).
+export function dashboardUrl(appId: string, ownerKey: string | null): string {
+  const base = `${apiUrl()}/d/${appId}`;
+  return ownerKey ? `${base}?key=${encodeURIComponent(ownerKey)}` : base;
+}
+
+async function send(method: 'POST' | 'PUT', url: string, ir: FormIR, ownerKey?: string | null): Promise<Response> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (ownerKey) headers['X-Owner-Key'] = ownerKey;
   try {
-    return await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ir) });
+    return await fetch(url, { method, headers, body: JSON.stringify(ir) });
   } catch {
     throw new Error(`Could not reach the server at ${apiUrl()}.`);
   }
@@ -41,11 +53,11 @@ async function parseResult(res: Response): Promise<MakeAppResult> {
 // appId present -> re-Make: PUT to update the same app (docs/CONTRACTS.md 5) so
 // web/phone/kiosk of one form share one appId instead of forking into three.
 // A 404 means the server's db was reset -- fall back to making a new app.
-export async function makeApp(ir: FormIR, appId?: string): Promise<MakeAppResult> {
+export async function makeApp(ir: FormIR, appId?: string, ownerKey?: string | null): Promise<MakeAppResult> {
   if (import.meta.env.VITE_FAKE_SERVER === 'true') return fakeMakeApp(ir, appId);
 
   if (appId) {
-    const res = await send('PUT', `${apiUrl()}/api/apps/${appId}`, ir);
+    const res = await send('PUT', `${apiUrl()}/api/apps/${appId}`, ir, ownerKey);
     if (res.status !== 404) return parseResult(res);
   }
   return parseResult(await send('POST', `${apiUrl()}/api/apps`, ir));

@@ -2,6 +2,7 @@ import {
   channels,
   countSubmissions,
   getAppId,
+  getOwnerKey,
   parseSubmission,
   parseSubmissionList,
   resolveApiBase,
@@ -138,12 +139,16 @@ function simulateSubmission(): void {
   render();
 }
 
-function connect(apiUrl: string, appId: string): void {
+function connect(apiUrl: string, appId: string, ownerKey: string | null): void {
   simulateButton.hidden = true;
 
   const base = apiUrl.replace(/\/+$/, '');
   const endpoint =
     `${base}/api/apps/${encodeURIComponent(appId)}`;
+
+  // ?key= -- the only way to authenticate an EventSource, which can't set
+  // headers (docs/CONTRACTS.md 5.1); reused for the plain fetch below too.
+  const keyParam = ownerKey ? `key=${encodeURIComponent(ownerKey)}` : '';
 
   let stream: EventSource;
   let loading = false;
@@ -163,9 +168,16 @@ function connect(apiUrl: string, appId: string): void {
 
     try {
       const response = await fetch(
-        `${endpoint}/submissions`,
+        `${endpoint}/submissions?${keyParam}`,
         { cache: 'no-store' },
       );
+
+      if (response.status === 401) {
+        closed = true;
+        stream?.close();
+        setStatus('Owner key required', 'disconnected');
+        return;
+      }
 
       if (!response.ok) {
         throw new Error('Unable to load submissions.');
@@ -210,7 +222,7 @@ function connect(apiUrl: string, appId: string): void {
   setStatus('Connecting to server...');
 
   try {
-    stream = new EventSource(`${endpoint}/stream`);
+    stream = new EventSource(`${endpoint}/stream?${keyParam}`);
 
     stream.onopen = () => {
       connected = true;
@@ -238,6 +250,7 @@ function connect(apiUrl: string, appId: string): void {
     );
 
     stream.onerror = () => {
+      if (closed) return;
       connected = false;
 
       setStatus(
@@ -271,6 +284,8 @@ const appId = getAppId(
   window.location.search,
 );
 
+const ownerKey = getOwnerKey(window.location.search);
+
 const apiUrl = resolveApiBase(
   import.meta.env.VITE_API_URL as string | undefined,
   import.meta.env.DEV,
@@ -287,7 +302,7 @@ if (demo) {
     simulateSubmission,
   );
 } else if (appId) {
-  connect(apiUrl, appId);
+  connect(apiUrl, appId, ownerKey);
 } else {
   simulateButton.hidden = true;
 

@@ -58,13 +58,13 @@ function nextTabIndex(ir: FormIR): number {
   return ir.controls.reduce((max, c) => Math.max(max, c.tabIndex), 0) + 1;
 }
 
-export type State = { ir: FormIR; selectedId: string | null; placing: ControlType | null; appId: string | null };
+export type State = { ir: FormIR; selectedId: string | null; placing: ControlType | null; appId: string | null; ownerKey: string | null };
 
 export type Action =
-  // appId: the appId to restore for this form (File > Open, looked up by form
+  // appId/ownerKey: restored for this form (File > Open, looked up by form
   // name in localStorage by the caller), or null for a fresh form (File > New).
-  | { type: 'setIr'; ir: FormIR; appId: string | null }
-  | { type: 'setAppId'; appId: string | null }
+  | { type: 'setIr'; ir: FormIR; appId: string | null; ownerKey: string | null }
+  | { type: 'setAppId'; appId: string | null; ownerKey: string | null }
   | { type: 'setPlacing'; tool: ControlType | null }
   | { type: 'place'; controlType: ControlType; x: number; y: number }
   | { type: 'move'; id: string; x: number; y: number }
@@ -83,9 +83,9 @@ function widthForCaption(caption: string, minWidth: number): number {
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'setIr':
-      return { ir: action.ir, selectedId: null, placing: null, appId: action.appId };
+      return { ir: action.ir, selectedId: null, placing: null, appId: action.appId, ownerKey: action.ownerKey };
     case 'setAppId':
-      return { ...state, appId: action.appId };
+      return { ...state, appId: action.appId, ownerKey: action.ownerKey };
     case 'setPlacing':
       return { ...state, placing: action.tool };
     case 'place': {
@@ -175,7 +175,7 @@ type StoreValue = State & { dispatch: React.Dispatch<Action> };
 const StoreContext = createContext<StoreValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, { ir: emptyForm(), selectedId: null, placing: null, appId: null });
+  const [state, dispatch] = useReducer(reducer, { ir: emptyForm(), selectedId: null, placing: null, appId: null, ownerKey: null });
   return <StoreContext.Provider value={{ ...state, dispatch }}>{children}</StoreContext.Provider>;
 }
 

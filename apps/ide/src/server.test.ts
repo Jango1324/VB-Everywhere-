@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FormIR } from '@vbe/ir';
-import { makeApp } from './server';
+import { dashboardUrl, makeApp } from './server';
 
 const ir: FormIR = { version: 1, form: { name: 'Food Bank', caption: 'Food Bank' }, controls: [], layout: {} };
 
@@ -47,6 +47,19 @@ describe('makeApp', () => {
     expect(result).toEqual({ appId: 'a1', kioskUrl: 'http://example.test/k/a1', webUrl: 'http://example.test/a/a1', phoneNumber: null });
   });
 
+  it('sends the owner key as X-Owner-Key on PUT', async () => {
+    import.meta.env.VITE_API_URL = 'http://example.test';
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ appId: 'a1', kioskUrl: 'http://example.test/k/a1', webUrl: 'http://example.test/a/a1', phoneNumber: null }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await makeApp(ir, 'a1', 'secret-key');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://example.test/api/apps/a1',
+      expect.objectContaining({ headers: expect.objectContaining({ 'X-Owner-Key': 'secret-key' }) }),
+    );
+  });
+
   it('falls back to POST when the given appId 404s (server db was reset)', async () => {
     import.meta.env.VITE_API_URL = 'http://example.test';
     const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
@@ -71,5 +84,17 @@ describe('makeApp', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(result.appId).toContain('food-bank');
+  });
+});
+
+describe('dashboardUrl', () => {
+  it('builds a /d/:appId link under the API base', () => {
+    import.meta.env.VITE_API_URL = 'http://example.test';
+    expect(dashboardUrl('a1', null)).toBe('http://example.test/d/a1');
+  });
+
+  it('includes the owner key as ?key= when given', () => {
+    import.meta.env.VITE_API_URL = 'http://example.test';
+    expect(dashboardUrl('a1', 'secret-key')).toBe('http://example.test/d/a1?key=secret-key');
   });
 });

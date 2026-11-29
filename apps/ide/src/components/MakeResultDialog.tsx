@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import type { MakeAppResult } from '../server';
+import { dashboardUrl, type MakeAppResult } from '../server';
 import Window from './Window';
 
 const QR_SIZE = 140;
@@ -21,10 +21,12 @@ export function isLocalHost(url: string): boolean {
 export default function MakeResultDialog({
   kind,
   result,
+  ownerKey,
   onOk,
 }: {
   kind: MakeKind;
   result: MakeAppResult;
+  ownerKey: string | null;
   onOk: () => void;
 }) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
@@ -109,6 +111,11 @@ export default function MakeResultDialog({
           )}
 
           <p className="vb-make-appid">App ID: {result.appId}</p>
+          <p className="vb-make-appid">
+            <a href={dashboardUrl(result.appId, ownerKey)} target="_blank" rel="noreferrer">
+              Dashboard
+            </a>
+          </p>
 
           <div className="vb-dialog-buttons">
             <button type="button" className="vb-raised" autoFocus onClick={onOk}>

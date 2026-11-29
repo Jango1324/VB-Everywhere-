@@ -102,6 +102,7 @@ if ([string]::IsNullOrWhiteSpace($AppId)) {
 }
 
 $PhoneNumber = $ServerEnv['PHONE_NUMBER']
+$DemoOwnerKey = $ServerEnv['DEMO_OWNER_KEY']
 
 # --- ngrok ----------------------------------------------------------------
 
@@ -164,13 +165,19 @@ if (-not $up) {
     Write-Warning 'Server did not answer within 30s. Check the server window for errors.'
 }
 
+$DashboardUrl = "$PublicBaseUrl/d/$AppId"
+# Owner key (docs/CONTRACTS.md 5.1, .env.example DEMO_OWNER_KEY) opens the
+# dashboard already authenticated -- appended only to the URL we open, never
+# written to the console.
+$DashboardUrlToOpen = if ($DemoOwnerKey) { "$DashboardUrl`?key=$DemoOwnerKey" } else { $DashboardUrl }
+
 if (-not $NoIde) { Start-Process "http://localhost:$IdePort" }
-Start-Process "$PublicBaseUrl/d/$AppId"
+Start-Process $DashboardUrlToOpen
 Start-Process 'http://127.0.0.1:4040'
 
 Write-Host ''
 Write-Host 'Demo ready.'
 Write-Host "  Phone number : $(if ($PhoneNumber) { $PhoneNumber } else { '(PHONE_NUMBER not set in apps/server/.env)' })"
 Write-Host "  Kiosk link   : $PublicBaseUrl/k/$AppId"
-Write-Host "  Dashboard    : $PublicBaseUrl/d/$AppId"
+Write-Host "  Dashboard    : $DashboardUrl$(if (-not $DemoOwnerKey) { ' (DEMO_OWNER_KEY not set -- will show Owner key required)' })"
 Write-Host '  ngrok admin  : http://127.0.0.1:4040'

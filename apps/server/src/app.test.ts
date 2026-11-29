@@ -1,11 +1,13 @@
 import { createPublicKey, verify as cryptoVerify } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FormIR } from '@vbe/ir';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app.ts';
 import { createDb, type Db } from './db.ts';
 
@@ -39,13 +41,30 @@ describe('POST /api/apps', () => {
     expect(res.body.error).toBeTypeOf('string');
   });
 
-  it('stores a valid FormIR and returns appId/kioskUrl/webUrl/phoneNumber', async () => {
+  it('stores a valid FormIR and returns appId/kioskUrl/webUrl/phoneNumber/ownerKey', async () => {
     const res = await request(app).post('/api/apps').send(validForm);
     expect(res.status).toBe(201);
     expect(res.body.appId).toBeTypeOf('string');
     expect(res.body.kioskUrl).toBe(`http://localhost:8787/k/${res.body.appId}`);
     expect(res.body.webUrl).toBe(`http://localhost:8787/a/${res.body.appId}`);
     expect(res.body.phoneNumber).toBeNull();
+    expect(res.body.ownerKey).toBeTypeOf('string');
+    expect(res.body.ownerKey.length).toBeGreaterThan(0);
+  });
+
+  it('gives each app a different ownerKey', async () => {
+    const a = await request(app).post('/api/apps').send(validForm);
+    const b = await request(app).post('/api/apps').send(validForm);
+    expect(a.body.ownerKey).not.toBe(b.body.ownerKey);
+  });
+
+  it('429s the 11th app create within a minute from the same IP', async () => {
+    for (let i = 0; i < 10; i++) {
+      const res = await request(app).post('/api/apps').send(validForm);
+      expect(res.status).toBe(201);
+    }
+    const res = await request(app).post('/api/apps').send(validForm);
+    expect(res.status).toBe(429);
   });
 });
 
@@ -56,23 +75,40 @@ describe('PUT /api/apps/:appId', () => {
     expect(res.body.error).toBeTypeOf('string');
   });
 
-  it('rejects an invalid FormIR', async () => {
+  it('rejects an invalid FormIR (with the correct owner key)', async () => {
     const created = await request(app).post('/api/apps').send(validForm);
-    const res = await request(app).put(`/api/apps/${created.body.appId}`).send({ version: 1, form: { name: 'x' } });
+    const res = await request(app)
+      .put(`/api/apps/${created.body.appId}`)
+      .set('X-Owner-Key', created.body.ownerKey)
+      .send({ version: 1, form: { name: 'x' } });
     expect(res.status).toBe(400);
     expect(res.body.error).toBeTypeOf('string');
+  });
+
+  it('401s without the owner key', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const res = await request(app).put(`/api/apps/${created.body.appId}`).send(validForm);
+    expect(res.status).toBe(401);
+    expect(res.body.error).toBeTypeOf('string');
+  });
+
+  it('401s with the wrong owner key', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const res = await request(app).put(`/api/apps/${created.body.appId}`).set('X-Owner-Key', 'wrong-key').send(validForm);
+    expect(res.status).toBe(401);
   });
 
   it('replaces the stored form and keeps existing submissions, returning the same appId', async () => {
     const created = await request(app).post('/api/apps').send(validForm);
     const appId = created.body.appId as string;
+    const ownerKey = created.body.ownerKey as string;
 
     await request(app)
       .post(`/api/apps/${appId}/submissions`)
       .send({ channel: 'web', data: { txtName: 'Ana', txtHouseholdSize: '3' } });
 
     const updatedForm: FormIR = { ...validForm, form: { ...validForm.form, caption: 'Food Bank Sign-Up v2' } };
-    const res = await request(app).put(`/api/apps/${appId}`).send(updatedForm);
+    const res = await request(app).put(`/api/apps/${appId}`).set('X-Owner-Key', ownerKey).send(updatedForm);
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
@@ -85,8 +121,22 @@ describe('PUT /api/apps/:appId', () => {
     const bundle = await request(app).get(`/b/${appId}`);
     expect(bundle.body.form.form.caption).toBe('Food Bank Sign-Up v2');
 
-    const list = await request(app).get(`/api/apps/${appId}/submissions`);
+    const list = await request(app).get(`/api/apps/${appId}/submissions`).set('X-Owner-Key', ownerKey);
     expect(list.body).toHaveLength(1);
+  });
+
+  it('claims an app made before owner keys existed: no key needed, and the new key is returned once', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const appId = created.body.appId as string;
+    db.prepare('UPDATE apps SET ownerKeyHash = NULL WHERE id = ?').run(appId);
+
+    const res = await request(app).put(`/api/apps/${appId}`).send(validForm);
+    expect(res.status).toBe(200);
+    expect(res.body.ownerKey).toBeTypeOf('string');
+
+    // the app is now claimed -- a second PUT with no key is rejected
+    const again = await request(app).put(`/api/apps/${appId}`).send(validForm);
+    expect(again.status).toBe(401);
   });
 });
 
@@ -158,21 +208,57 @@ describe('POST /api/apps/:appId/submissions', () => {
     expect(stored.txtName).not.toBe('Ana');
     expect(stored.txtHouseholdSize).toBe('3');
   });
+
+  it('429s the 31st submission within a minute from the same IP', async () => {
+    const appId = await makeApp();
+    for (let i = 0; i < 30; i++) {
+      const res = await request(app)
+        .post(`/api/apps/${appId}/submissions`)
+        .send({ channel: 'web', data: { txtName: 'Ana', txtHouseholdSize: '3' } });
+      expect(res.status).toBe(201);
+    }
+    const res = await request(app)
+      .post(`/api/apps/${appId}/submissions`)
+      .send({ channel: 'web', data: { txtName: 'Ana', txtHouseholdSize: '3' } });
+    expect(res.status).toBe(429);
+  });
 });
 
 describe('GET /api/apps/:appId/submissions', () => {
-  it('lists submissions newest-first with pii decrypted', async () => {
+  it('401s without an owner key', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const res = await request(app).get(`/api/apps/${created.body.appId}/submissions`);
+    expect(res.status).toBe(401);
+  });
+
+  it('401s with the wrong owner key', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const res = await request(app).get(`/api/apps/${created.body.appId}/submissions`).set('X-Owner-Key', 'wrong-key');
+    expect(res.status).toBe(401);
+  });
+
+  it('lists submissions newest-first with pii decrypted, given the owner key header', async () => {
     const created = await request(app).post('/api/apps').send(validForm);
     const appId = created.body.appId as string;
+    const ownerKey = created.body.ownerKey as string;
 
     await request(app).post(`/api/apps/${appId}/submissions`).send({ channel: 'web', data: { txtName: 'Ana', txtHouseholdSize: '3' } });
     await request(app).post(`/api/apps/${appId}/submissions`).send({ channel: 'phone', data: { txtName: 'Beto', txtHouseholdSize: '5' } });
 
-    const res = await request(app).get(`/api/apps/${appId}/submissions`);
+    const res = await request(app).get(`/api/apps/${appId}/submissions`).set('X-Owner-Key', ownerKey);
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(2);
     expect(res.body[0].data.txtName).toBe('Beto');
     expect(res.body[1].data.txtName).toBe('Ana');
+  });
+
+  it('also accepts the owner key as a ?key= query param (for the dashboard page)', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const appId = created.body.appId as string;
+    const ownerKey = created.body.ownerKey as string;
+
+    const res = await request(app).get(`/api/apps/${appId}/submissions?key=${ownerKey}`);
+    expect(res.status).toBe(200);
   });
 });
 
@@ -182,16 +268,23 @@ describe('GET /api/apps/:appId/stream', () => {
     expect(res.status).toBe(404);
   });
 
-  it('pushes a new submission to a connected client', async () => {
+  it('401s without an owner key', async () => {
+    const created = await request(app).post('/api/apps').send(validForm);
+    const res = await request(app).get(`/api/apps/${created.body.appId}/stream`);
+    expect(res.status).toBe(401);
+  });
+
+  it('pushes a new submission to a connected client authenticated via ?key=', async () => {
     const created = await request(app).post('/api/apps').send(validForm);
     const appId = created.body.appId as string;
+    const ownerKey = created.body.ownerKey as string;
 
     const server = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const { port } = server.address() as AddressInfo;
 
     const received = new Promise<string>((resolve, reject) => {
-      const req = http.get({ host: '127.0.0.1', port, path: `/api/apps/${appId}/stream` }, (streamRes) => {
+      const req = http.get({ host: '127.0.0.1', port, path: `/api/apps/${appId}/stream?key=${ownerKey}` }, (streamRes) => {
         streamRes.on('data', (chunk: Buffer) => {
           const text = chunk.toString();
           if (text.startsWith('data:')) resolve(text);
@@ -205,6 +298,38 @@ describe('GET /api/apps/:appId/stream', () => {
     const text = await received;
     expect(text).toContain('Ana');
     server.close();
+  });
+});
+
+describe('security headers and body limits', () => {
+  it('sets standard security headers on every response', async () => {
+    const res = await request(app).get('/b/does-not-exist');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+  });
+
+  it('413s a JSON body over 32kb', async () => {
+    const bigForm: FormIR = { ...validForm, form: { ...validForm.form, description: 'x'.repeat(40_000) } };
+    const res = await request(app).post('/api/apps').send(bigForm);
+    expect(res.status).toBe(413);
+  });
+});
+
+describe('rate limiting behind a reverse proxy (trust proxy)', () => {
+  // supertest connects over a real loopback socket, so Express's "loopback"
+  // trust setting honours X-Forwarded-For here exactly as it would behind
+  // ngrok -- this is what stops every visitor sharing one IP's quota.
+  it('keys the per-IP limit on X-Forwarded-For, not the proxy socket', async () => {
+    for (let i = 0; i < 10; i++) {
+      const res = await request(app).post('/api/apps').set('X-Forwarded-For', '203.0.113.1').send(validForm);
+      expect(res.status).toBe(201);
+    }
+    const exhausted = await request(app).post('/api/apps').set('X-Forwarded-For', '203.0.113.1').send(validForm);
+    expect(exhausted.status).toBe(429);
+
+    // a different forwarded client IP has its own, untouched quota
+    const otherClient = await request(app).post('/api/apps').set('X-Forwarded-For', '203.0.113.2').send(validForm);
+    expect(otherClient.status).toBe(201);
   });
 });
 
@@ -227,5 +352,47 @@ describe('GET /a/:appId (web mode) vs GET /k/:appId (kiosk mode)', () => {
     expect(web.status).toBe(200);
     expect(kiosk.status).toBe(200);
     expect(web.text).toBe(kiosk.text);
+  });
+});
+
+describe('owner key claim persists across a server restart (real file db, not :memory:)', () => {
+  let dir: string;
+  let dbPath: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'vbe-owner-key-'));
+    dbPath = path.join(dir, 'data.db');
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('a claim written by one process is still enforced after the db is reopened', async () => {
+    const firstDb = createDb(dbPath);
+    const firstApp = createApp(firstDb);
+
+    const created = await request(firstApp).post('/api/apps').send(validForm);
+    const appId = created.body.appId as string;
+    firstDb.prepare('UPDATE apps SET ownerKeyHash = NULL WHERE id = ?').run(appId); // simulate a pre-owner-key app
+
+    const claimed = await request(firstApp).put(`/api/apps/${appId}`).send(validForm);
+    expect(claimed.status).toBe(200);
+    const ownerKey = claimed.body.ownerKey as string;
+    expect(ownerKey).toBeTypeOf('string');
+
+    firstDb.close(); // "restart" the server
+
+    const secondDb = createDb(dbPath);
+    const secondApp = createApp(secondDb);
+
+    // the claim survived: the saved key still works, and no key is now rejected
+    const withKey = await request(secondApp).get(`/api/apps/${appId}/submissions`).set('X-Owner-Key', ownerKey);
+    expect(withKey.status).toBe(200);
+
+    const withoutKey = await request(secondApp).get(`/api/apps/${appId}/submissions`);
+    expect(withoutKey.status).toBe(401);
+
+    secondDb.close();
   });
 });

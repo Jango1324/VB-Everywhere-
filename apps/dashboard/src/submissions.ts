@@ -151,6 +151,13 @@ export function getAppId(
   return match ? match[1] : null;
 }
 
+// Reads ?key= -- the owner key the IDE's Make dialogs put in the Dashboard
+// link (docs/CONTRACTS.md 5.1). EventSource can't set headers, so this is
+// the only way the dashboard page can authenticate.
+export function getOwnerKey(search: string): string | null {
+  return new URLSearchParams(search).get('key');
+}
+
 // VITE_API_URL always wins when set. Otherwise: the vite dev server (port
 // 5175) has no API of its own, so default to the server's local port; when
 // built and served by the server itself (apps/server/dist via /d/:appId),

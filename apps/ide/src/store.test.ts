@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import type { FormIR } from '@vbe/ir';
+import { emptyForm, reducer, type State } from './store';
+
+function initial(): State {
+  return { ir: emptyForm(), selectedId: null, placing: null };
+}
+
+describe('store reducer', () => {
+  it('place adds a control with a unique id and snapped layout', () => {
+    const state = reducer(initial(), { type: 'place', controlType: 'TextBox', x: 13, y: 20 });
+
+    expect(state.ir.controls).toHaveLength(1);
+    const control = state.ir.controls[0];
+    expect(control.id).toBe('txt1');
+    expect(state.selectedId).toBe(control.id);
+    expect(state.ir.layout[control.id]).toMatchObject({ x: 16, y: 24 });
+  });
+
+  it('place keeps control ids unique across types with the same prefix count', () => {
+    let state = initial();
+    state = reducer(state, { type: 'place', controlType: 'TextBox', x: 0, y: 0 });
+    state = reducer(state, { type: 'place', controlType: 'TextBox', x: 0, y: 0 });
+
+    expect(state.ir.controls.map((c) => c.id)).toEqual(['txt1', 'txt2']);
+  });
+
+  it('move updates layout x/y snapped to the grid, leaving w/h alone', () => {
+    let state = reducer(initial(), { type: 'place', controlType: 'Label', x: 0, y: 0 });
+    const id = state.ir.controls[0].id;
+    const before = state.ir.layout[id];
+
+    state = reducer(state, { type: 'move', id, x: 50, y: 51 });
+
+    expect(state.ir.layout[id]).toEqual({ x: 48, y: 48, w: before.w, h: before.h });
+  });
+
+  it('select sets selectedId', () => {
+    let state = reducer(initial(), { type: 'place', controlType: 'CheckBox', x: 0, y: 0 });
+    const id = state.ir.controls[0].id;
+    state = reducer(state, { type: 'select', id: null });
+    expect(state.selectedId).toBeNull();
+
+    state = reducer(state, { type: 'select', id });
+    expect(state.selectedId).toBe(id);
+  });
+
+  it('delete removes the control, its layout entry, and clears selection if it was selected', () => {
+    let state = reducer(initial(), { type: 'place', controlType: 'CommandButton', x: 0, y: 0 });
+    const id = state.ir.controls[0].id;
+
+    state = reducer(state, { type: 'delete', id });
+
+    expect(state.ir.controls).toHaveLength(0);
+    expect(state.ir.layout[id]).toBeUndefined();
+    expect(state.selectedId).toBeNull();
+  });
+
+  it('setIr replaces the form wholesale and clears selection/placing (File > Open)', () => {
+    const fixture: FormIR = {
+      version: 1,
+      form: { name: 'FoodBankSignup', caption: 'Food Bank Sign-Up' },
+      controls: [{ id: 'txtName', type: 'TextBox', label: 'Your name', tabIndex: 1 }],
+      layout: { txtName: { x: 20, y: 20, w: 240, h: 24 } },
+    };
+
+    let state: State = { ...initial(), selectedId: 'whatever', placing: 'Label' };
+    state = reducer(state, { type: 'setIr', ir: fixture });
+
+    expect(state.ir).toBe(fixture);
+    expect(state.selectedId).toBeNull();
+    expect(state.placing).toBeNull();
+  });
+});
